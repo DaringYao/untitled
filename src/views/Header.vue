@@ -9,7 +9,7 @@
     <el-menu-item index="100">
       <img
           style="width: 60px;height: 100%"
-
+          src="/img.png"
        alt="logo"/>
     </el-menu-item>
     <el-menu-item index="1">Processing Center</el-menu-item>
