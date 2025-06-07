@@ -10,7 +10,7 @@
       <img
           style="width: 60px;height: 100%"
           src="/img.png"
-       alt="logo"/>
+          alt="logo"/>
     </el-menu-item>
     <el-menu-item index="1">Processing Center</el-menu-item>
     <el-sub-menu index="2">
@@ -27,7 +27,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue'
+import {ref} from 'vue'
 
 const activeIndex = ref('1')
 const handleSelect = (key: string, keyPath: string[]) => {
