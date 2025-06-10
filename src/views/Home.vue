@@ -1,12 +1,37 @@
 <template>
   <div>
     <h1>首页</h1>
-    <p>欢迎来到 Vue 3 + Element Plus + Vue Router 项目！</p>
+    <p>{{ str }}</p>
   </div>
 </template>
 
 <script>
+import {fetchData} from "../api/home";
+
 export default {
-  name: 'Home',
-};
+  name: 'DemoComponent',
+  data() {
+    return {
+      str: null // 初始化为 null 或者 ''
+    }
+  },
+  created() {
+    this.loadData()
+  },
+  methods: {
+    loadData() {
+      try {
+        this.str = fetchData({name: 'yaolsa'})
+      } catch (error) {
+        console.error('请求失败:', error)
+      }
+    }
+
+  }
+}
 </script>
+
+<!-- 添加样式 -->
+<style scoped>
+/* 在这里添加你的样式 */
+</style>
