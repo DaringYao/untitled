@@ -1,5 +1,5 @@
 // src/router/index.js
-import { createRouter, createWebHistory } from 'vue-router';
+import {createRouter, createWebHistory} from 'vue-router';
 
 // 导入页面组件
 import Home from '../views/Home.vue';
@@ -11,24 +11,39 @@ const routes = [
         path: '/',
         name: 'Home',
         component: Home,
+        meta: {title: '首页'}
     },
     {
         path: '/about',
         name: 'About',
         component: About,
+        meta: {title: '关于'}
     },
-    // 动态路由示例
     {
-        path: '/user/:id', // 动态路由
-        name: 'User',
-        component: () => import('../views/system/user/Index.vue'),
+        path: '/',
+        name: 'Monitor',
+        redirect: '/trace', // 默认重定向到 /trace
+        meta: {title: '服务监控'},
+        children: [
+            {
+                path: 'trace',
+                name: 'Trace',
+                component: () => import('../views/monitor/Trace.vue'),
+                meta: {title: '调用链追踪'}
+            },
+            {
+                path: 'metrics',
+                name: 'Metrics',
+                component: () => import('../views/monitor/BaseResource.vue'),
+                meta: {title: '指标监控'}
+            }
+        ]
     },
-    // 404 页面
     {
         path: '/:pathMatch(.*)*',
         name: 'NotFound',
-        component: () => import('../views/common/Error.vue'),
-    },
+        meta: {hidden: true} // 隐藏此路由
+    }
 ];
 
 // 创建路由实例

@@ -19,9 +19,9 @@ export default {
     this.loadData()
   },
   methods: {
-    loadData() {
+    async loadData() {
       try {
-        this.str = fetchData({name: 'yaolsa'})
+        this.str = await fetchData({name: 'yaolsa'})
       } catch (error) {
         console.error('请求失败:', error)
       }
