@@ -22,7 +22,7 @@ const routes = [
     {
         path: '/',
         name: 'Monitor',
-        redirect: '/trace', // 默认重定向到 /trace
+        redirect: '/', // 默认重定向到 /trace
         meta: {title: '服务监控'},
         children: [
             {
