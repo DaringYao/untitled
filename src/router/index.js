@@ -28,7 +28,7 @@ const routes = [
             {
                 path: 'trace',
                 name: 'Trace',
-                component: () => import('../views/monitor/Trace.vue'),
+                component: () => import('../views/monitor/TraceView.vue'),
                 meta: {title: '调用链追踪'}
             },
             {

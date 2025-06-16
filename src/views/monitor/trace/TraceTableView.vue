@@ -10,26 +10,27 @@
       </el-col>
     </el-row>
 
-    <!-- 追踪列表 -->
-    <el-table :data="filteredTraces" border style="width: 100%">
-      <el-table-column prop="traceId" label="Trace ID" width="280"></el-table-column>
-      <el-table-column prop="serviceName" label="服务名称" width="180"></el-table-column>
-      <el-table-column prop="duration" label="耗时(ms)" width="120"></el-table-column>
-      <el-table-column prop="status" label="状态">
-        <template #default="scope">
-          <el-tag :type="scope.row.status === 'success' ? 'success' : 'danger'">
-            {{ scope.row.status }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="timestamp" label="时间" width="160"></el-table-column>
-      <el-table-column label="操作" width="120">
-        <template #default="scope">
-          <el-button size="small" @click="viewTraceDetail(scope.row)">查看详情</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-
+    <el-card style="height: 70%">
+      <!-- 追踪列表 -->
+      <el-table :data="filteredTraces" border style="width: 100%">
+        <el-table-column prop="traceId" label="Trace ID" width="280"></el-table-column>
+        <el-table-column prop="serviceName" label="服务名称" width="180"></el-table-column>
+        <el-table-column prop="duration" label="耗时(ms)" width="120"></el-table-column>
+        <el-table-column prop="status" label="状态">
+          <template #default="scope">
+            <el-tag :type="scope.row.status === 'success' ? 'success' : 'danger'">
+              {{ scope.row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="timestamp" label="时间" width="160"></el-table-column>
+        <el-table-column label="操作" width="120">
+          <template #default="scope">
+            <el-button size="small" @click="viewTraceDetail(scope.row)">查看详情</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
     <!-- 追踪详情对话框 -->
     <el-dialog v-model="showDetailDialog" title="调用链详情" width="60%">
       <div v-if="selectedTrace">
@@ -47,7 +48,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from "vue";
+import {ref, computed} from "vue";
 import {
   ElRow,
   ElCol,
