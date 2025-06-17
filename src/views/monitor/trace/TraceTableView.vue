@@ -10,7 +10,7 @@
       </el-col>
     </el-row>
 
-    <el-card style="height: 70%">
+    <el-card >
       <!-- 追踪列表 -->
       <el-table :data="filteredTraces" border style="width: 100%">
         <el-table-column prop="traceId" label="Trace ID" width="280"></el-table-column>

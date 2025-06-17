@@ -1,16 +1,17 @@
 <template>
-  <el-menu
-      default-active="$route.path"
-      class="el-menu-vertical-demo"
-      :router="true"
-  >
-    <menu-item v-for="route in menuList" :key="route.path" :item="route" />
-  </el-menu>
+  <el-card class="el-card-vertical" shadow="always">
+    <el-menu
+        default-active="$route.path"
+        class="el-menu-vertical-demo"
+        :router="true">
+      <menu-item v-for="route in menuList" :key="route.path" :item="route"/>
+    </el-menu>
+  </el-card>
 </template>
 
 <script setup>
-import { computed } from 'vue';
-import { useRouter } from 'vue-router';
+import {computed} from 'vue';
+import {useRouter} from 'vue-router';
 import MenuItem from './MenuItem.vue';
 
 const router = useRouter();
@@ -24,5 +25,11 @@ const menuList = computed(() =>
 <style scoped>
 .el-menu-vertical-demo:not(.el-menu--collapse) {
   width: 200px;
+}
+
+.el-card-vertical {
+  width: 203px;
+  margin-right: 3px;
+  height: 100%;
 }
 </style>

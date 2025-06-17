@@ -1,6 +1,9 @@
 <template>
   <div class="trace-page">
     <el-tabs v-model="activeTab" type="card">
+      <el-tab-pane label="概览" name="overviewView">
+        <TraceOverviewView/>
+      </el-tab-pane>
       <el-tab-pane label="调用链" name="traceView">
 
         <el-tabs tab-position="right" style="" class="demo-tabs">
@@ -21,13 +24,13 @@
 
 <script setup>
 import TraceTableView from './trace/TraceTableView.vue';
-
+import TraceOverviewView from "./trace/TraceOverView.vue";
 import TraceTreeView from './trace/TraceTreeView.vue'
 import Topology from './trace/TopologyChart.vue'
 import {ref} from 'vue';
 
 
-const activeTab = ref('traceView');
+const activeTab = ref('overviewView');
 
 </script>
 

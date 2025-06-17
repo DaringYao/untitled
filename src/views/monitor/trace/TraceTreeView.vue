@@ -9,7 +9,7 @@
         <el-button type="primary" @click="fetchTraces">搜索</el-button>
       </el-col>
     </el-row>
-    <el-card shadow="hover" style="height: 70%">
+    <el-card shadow="hover" style="height: 100%">
       <!-- 追踪列表 -->
       <div id="ContainerTreeView"></div>
     </el-card>

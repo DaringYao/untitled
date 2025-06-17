@@ -1,8 +1,5 @@
 <template>
-
-
   <div id="container"></div>
-
 </template>
 
 <script setup>

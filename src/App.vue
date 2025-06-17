@@ -8,7 +8,7 @@
 
       <el-container>
         <!-- 左侧菜单 -->
-        <el-aside width="200px">
+        <el-aside width="206px">
           <Menu/>
         </el-aside>
 
