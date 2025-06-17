@@ -1,5 +1,7 @@
 <template>
-  <div id="container"></div>
+  <el-card>
+    <div id="container"/>
+  </el-card>
 </template>
 
 <script setup>

@@ -11,7 +11,7 @@
     </el-row>
     <el-card shadow="hover" style="height: 100%">
       <!-- 追踪列表 -->
-      <div id="ContainerTreeView"></div>
+      <div id="ContainerTreeView"  style="width: 100%; height: 100%;"></div>
     </el-card>
 
   </div>
@@ -233,7 +233,6 @@ class TreeNode extends Rect {
 
   render(attributes = this.parsedAttributes, container) {
     super.render(attributes, container);
-
     this.drawPriceShape(attributes, container);
     this.drawCurrencyShape(attributes, container);
     this.drawPercentShape(attributes, container);
@@ -251,6 +250,9 @@ fetch('https://assets.antv.antgroup.com/g6/decision-tree.json')
     .then((data) => {
       const graph = new Graph({
         container: 'ContainerTreeView',
+        width: 700, // 容器的宽度
+        height: 500, // 容器的高度
+        fitViewPadding: [20, 40, 50, 20],
         data: treeToGraphData(data, {
           getNodeData: (datum, depth) => {
             if (!datum.style) datum.style = {};
