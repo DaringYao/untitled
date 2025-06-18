@@ -2,13 +2,23 @@
   <div class="grid-content ep-bg-purple">
     <!-- 搜索框 -->
     <el-card shadow="always" style="margin-bottom: 10px">
-      <el-input
-          placeholder="Please input service name"
-          v-model="searchText">
-        <template #append>
-          <el-button icon="el-icon-search"></el-button>
-        </template>
-      </el-input>
+      <el-row :gutter="20" >
+        <el-col :span="6">
+          <el-select v-model="queryParams.searchSelect" placeholder="部署组" >
+            <el-option
+                key="service-1"
+                label="ghost-service"
+                value="service-1"/>
+          </el-select>
+        </el-col>
+        <el-col :span="6">
+          <el-input v-model="queryParams.searchText" placeholder="微服务名称"></el-input>
+        </el-col>
+
+        <el-col :span="2">
+          <el-button type="primary">搜索</el-button>
+        </el-col>
+      </el-row>
     </el-card>
 
     <!-- 表格 -->
@@ -52,7 +62,10 @@
 export default {
   data() {
     return {
-      searchText: '',
+      queryParams: {
+        searchText:'',
+        searchSelect: ''
+      },
       tableData: [
         {
           serviceGroup: 'mesh-svr',

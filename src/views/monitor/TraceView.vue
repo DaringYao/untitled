@@ -24,10 +24,14 @@
       <el-tab-pane label="微服务" name="traceService" class="demo-tabs">
         <el-tabs tab-position="left" style="" class="demo-tabs">
           <el-tab-pane label="微服务">
-            <TraceService/>
+            <TraceServiceView/>
           </el-tab-pane>
-          <el-tab-pane label="实例"></el-tab-pane>
-          <el-tab-pane label="接口"></el-tab-pane>
+          <el-tab-pane label="实例">
+            <TraceInstanceView/>
+          </el-tab-pane>
+          <el-tab-pane label="接口">
+            <TracePathView/>
+          </el-tab-pane>
         </el-tabs>
       </el-tab-pane>
       <!--   日志   -->
@@ -39,13 +43,15 @@
 </template>
 
 <script setup>
-import TraceTableView from './trace/TraceTableView.vue';
-import TraceOverviewView from "./trace/TraceOverView.vue";
+import {ref} from 'vue';
+import TraceTableView from './trace/TraceTableView.vue'
+import TraceOverviewView from "./trace/TraceOverView.vue"
 import TraceTreeView from './trace/TraceTreeView.vue'
 import Topology from './trace/TopologyChart.vue'
-import TraceService from './trace/TraceServiceView.vue'
+import TraceServiceView from './trace/TraceServiceView.vue'
 import TraceLog from './trace/TraceLogView.vue'
-import {ref} from 'vue';
+import TraceInstanceView from "./trace/TraceInstanceView.vue";
+import TracePathView from "./trace/TracePathView.vue";
 
 
 const activeTab = ref('overviewView');

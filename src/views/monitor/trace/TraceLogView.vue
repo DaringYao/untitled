@@ -4,14 +4,14 @@
     <el-form :inline="true" class="search-bar" label-position="left">
       <el-row :gutter="20">
         <el-col :span="8">
-          <el-form-item label="服务">
+          <el-form-item label="微服务">
             <el-select v-model="searchForm.agent" placeholder="--请选择--" style="width: 300px">
               <el-option label="agent:songs" value="songs"/>
             </el-select>
           </el-form-item>
         </el-col>
         <el-col :span="8">
-          <el-form-item label="服务">
+          <el-form-item label="实例">
             <el-select v-model="searchForm.instance" placeholder="--请选择--" style="width: 300px">
               <el-option label="agent:songs" value="songs"/>
             </el-select>
@@ -59,18 +59,15 @@
       >
         <el-card>
           <div class="log-header">
-            <span>Trace ID: {{ log.traceId }}</span>
-            <span>Span ID: {{ log.spanId }}</span>
+            <span>Trace ID: <el-tag type="primary">{{ log.traceId }}</el-tag></span>
+            <span>Span ID: <el-tag type="primary">{{ log.spanId }}</el-tag></span>
             <el-tag :type="log.level === 'ERROR' ? 'danger' : 'info'">{{ log.level }}</el-tag>
           </div>
           <div class="log-content">
             <pre>{{ log.content }}</pre>
           </div>
-          <el-button
-              text
-              @click="toggleDetail(index)"
-          >
-            {{ log.showDetail ? 'Hide Detail' : 'Show Detail' }}
+          <el-button text type="primary" @click="toggleDetail(index)">
+            {{ log.showDetail ? '隐藏' : '显示' }}
           </el-button>
           <div v-if="log.showDetail" class="log-detail">
             <pre>{{ log.detailContent }}</pre>
@@ -87,10 +84,10 @@ import {Setting} from '@element-plus/icons-vue';
 
 const activeTab = ref('log');
 const searchForm = ref({
-  agent: 'songs',
-  instance: 'All',
-  endpoint: 'All',
-  timeRange: ['2025-06-18 15:27', '2025-06-18 15:57']
+  agent: '',
+  instance: '',
+  endpoint: 'Al',
+  timeRange: ['', '']
 });
 
 const advanced = ref({

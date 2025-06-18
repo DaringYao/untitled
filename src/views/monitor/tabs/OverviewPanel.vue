@@ -1,6 +1,12 @@
 <template>
   <div class="overview-panel panel">
     <h2>资源健康概览</h2>
+    <div style="margin-bottom: 10px">
+      <el-badge value="危险" class="badge" type="danger"/>
+      <el-badge value="警告" class="badge" type="warning"/>
+      <el-badge value="正常" class="badge" type="success"/>
+      <el-badge value="低载" class="badge" type="info"/>
+    </div>
 
     <el-row :gutter="20" style="margin-bottom: 20px;">
       <el-col :span="6" v-for="item in summaryData" :key="item.resourceType">
@@ -13,29 +19,33 @@
           <!-- CPU 异常 -->
           <div class="metric-item">
             <i class="el-icon-cpu icon-cpu"></i>
-            <span class="label">CPU >80%</span>
-            <el-badge :value="item.cpuHigh" class="badge" type="danger" />
+            <span class="label"> CPU </span>
+            <el-badge :value="item.cpuDanger" class="badge" type="danger"/>
+            <el-badge :value="item.cpuWarning" class="badge" type="warning"/>
+            <el-badge :value="item.cpuNormal" class="badge" type="success"/>
+            <el-badge :value="item.cpuLowLoad" class="badge" type="info"/>
           </div>
 
           <!-- 内存异常 -->
-          <div class="metric-item" >
+          <div class="metric-item">
             <i class="el-icon-memory icon-memory"></i>
-            <span class="label">内存 >80%</span>
-            <el-badge :value="item.memoryHigh" class="badge" type="warning" />
+            <span class="label"> 内存 </span>
+            <el-badge :value="item.memDanger" class="badge" type="danger"/>
+            <el-badge :value="item.memWarning" class="badge" type="warning"/>
+            <el-badge :value="item.memNormal" class="badge" type="success"/>
+            <el-badge :value="item.memLowLoad" class="badge" type="info"/>
           </div>
 
           <!-- 存储异常 -->
           <div class="metric-item">
             <i class="el-icon-box icon-storage"></i>
             <span class="label">存储 >80%</span>
-            <el-badge :value="item.storageHigh" class="badge" type="success" />
+            <el-badge :value="item.diskDanger" class="badge" type="danger"/>
+            <el-badge :value="item.diskWarning" class="badge" type="warning"/>
+            <el-badge :value="item.diskNormal" class="badge" type="success"/>
+            <el-badge :value="item.diskLowLoad" class="badge" type="info"/>
           </div>
 
-          <!-- 无异常 -->
-          <div class="metric-item no-issue" v-if="item.cpuHigh === 0 && item.memoryHigh === 0 && item.storageHigh === 0">
-            <i class="el-icon-success icon-ok"></i>
-            <span>一切正常</span>
-          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -45,7 +55,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import {ref, onMounted} from 'vue';
 import axios from 'axios';
 
 // 📦 数据源（可切换）
@@ -55,38 +65,98 @@ const summaryData = ref([]);
 const mockData = [
   {
     resourceType: '虚拟机',
-    instanceCount: 5,
-    cpuHigh: 1,
-    memoryHigh: 2,
-    storageHigh: 0
+    instanceCount: 100,
+
+    cpuDanger: 19,
+    cpuWarning: 11,
+    cpuNormal: 12,
+    cpuLowLoad: 13,
+
+    memDanger: 12,
+    memWarning: 21,
+    memNormal: 19,
+    memLowLoad: 11,
+
+    diskDanger: 1,
+    diskWarning: 12,
+    diskNormal: 13,
+    diskLowLoad: 31
   },
   {
     resourceType: 'MySQL',
     instanceCount: 3,
-    cpuHigh: 0,
-    memoryHigh: 1,
-    storageHigh: 1
+
+    cpuDanger: 1,
+    cpuWarning: 1,
+    cpuNormal: 1,
+    cpuLowLoad: 1,
+
+    memDanger: 1,
+    memWarning: 1,
+    memNormal: 1,
+    memLowLoad: 1,
+
+    diskDanger: 1,
+    diskWarning: 1,
+    diskNormal: 1,
+    diskLowLoad: 1
   },
   {
     resourceType: 'MariaDB',
     instanceCount: 2,
-    cpuHigh: 1,
-    memoryHigh: 0,
-    storageHigh: 0
+
+    cpuDanger: 1,
+    cpuWarning: 1,
+    cpuNormal: 1,
+    cpuLowLoad: 1,
+
+    memDanger: 1,
+    memWarning: 1,
+    memNormal: 1,
+    memLowLoad: 1,
+
+    diskDanger: 1,
+    diskWarning: 1,
+    diskNormal: 1,
+    diskLowLoad: 1,
   },
   {
     resourceType: 'Kafka',
     instanceCount: 4,
-    cpuHigh: 0,
-    memoryHigh: 0,
-    storageHigh: 1
+
+    cpuDanger: 1,
+    cpuWarning: 1,
+    cpuNormal: 1,
+    cpuLowLoad: 1,
+
+    memDanger: 1,
+    memWarning: 1,
+    memNormal: 1,
+    memLowLoad: 1,
+
+    diskDanger: 1,
+    diskWarning: 1,
+    diskNormal: 1,
+    diskLowLoad: 1,
   },
   {
     resourceType: 'Redis',
     instanceCount: 2,
-    cpuHigh: 0,
-    memoryHigh: 0,
-    storageHigh: 0
+
+    cpuDanger: 1,
+    cpuWarning: 1,
+    cpuNormal: 1,
+    cpuLowLoad: 1,
+
+    memDanger: 1,
+    memWarning: 1,
+    memNormal: 1,
+    memLowLoad: 1,
+
+    diskDanger: 1,
+    diskWarning: 1,
+    diskNormal: 1,
+    diskLowLoad: 1,
   }
 ];
 
@@ -116,7 +186,7 @@ onMounted(() => {
 
 <style scoped>
 .overview-panel {
-  padding: 20px;
+  padding: 10px;
 }
 
 .card-header {
@@ -141,7 +211,7 @@ onMounted(() => {
 .metric-item {
   display: flex;
   align-items: center;
-  margin: 8px 0;
+  margin: 5px 0;
   padding: 6px 10px;
   background-color: #f9f9f9;
   border-radius: 6px;
