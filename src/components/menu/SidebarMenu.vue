@@ -23,10 +23,6 @@ const menuList = computed(() =>
 </script>
 
 <style scoped>
-.el-menu-vertical-demo:not(.el-menu--collapse) {
-  width: 200px;
-}
-
 .el-card-vertical {
   width: 203px;
   margin-right: 3px;

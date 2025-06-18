@@ -1,6 +1,31 @@
 <template>
   <div class="microservice-overview">
     <el-row :gutter="20">
+      <el-col :span="3">
+        <el-card style="height: 175px;width: 175px">
+          <el-progress type="dashboard" :stroke-width="15" :percentage="80">
+            <template #default="{ percentage }">
+              <span class="percentage-value">{{ percentage }}%</span>
+              <span class="percentage-label">Ghost应用</span>
+            </template>
+          </el-progress>
+        </el-card>
+
+      </el-col>
+
+      <el-col :span="3">
+        <el-card style="height: 175px;width: 175px">
+          <el-progress type="dashboard" :stroke-width="15" :percentage="80">
+            <template #default="{ percentage }">
+              <span class="percentage-value">{{ percentage }}%</span>
+              <span class="percentage-label">Ghost应用</span>
+            </template>
+          </el-progress>
+        </el-card>
+
+      </el-col>
+
+      <el-divider/>
       <el-col :span="6" v-for="(chart, idx) in chartsData" :key="idx">
         <el-card>
           <template #header>
@@ -34,7 +59,7 @@ export default {
         ],
       },
       {
-        title: '成功率',
+        title: '成功率（%）',
         data: [
           {name: 'agent::app', value: 49.99},
           {name: 'agent::rating', value: 65.01},
@@ -44,7 +69,7 @@ export default {
         ],
       },
       {
-        title: '失败率',
+        title: '失败率（%）',
         data: [
           {name: 'agent::app', value: 49.99},
           {name: 'agent::app', value: 49.99},
@@ -53,7 +78,17 @@ export default {
           {name: 'agent::frontend', value: 100}
         ],
       },
-      // 添加更多图表数据...
+      {
+        title: '响应时间（ms）',
+        data: [
+          {name: 'agent::app', value: 49.99},
+          {name: 'agent::app', value: 49.99},
+          {name: 'agent::rating', value: 65.01},
+          {name: 'agent::gateway', value: 100},
+          {name: 'agent::frontend', value: 100}
+        ],
+      }
+
     ]);
 
     const initCharts = () => {
@@ -84,8 +119,8 @@ export default {
             axisTick: {
               show: false // 设置为false来隐藏刻度线
             },
-            splitLine:{
-              show:false // 不显示网格线
+            splitLine: {
+              show: false // 不显示网格线
             },
             axisLabel: {
               show: false // 隐藏Y轴的标签
@@ -116,24 +151,19 @@ export default {
   padding: 20px;
 }
 
-.chart-container {
-  border: 1px solid #ebeef5;
-  border-radius: 4px;
-  overflow: hidden;
-  margin-bottom: 20px;
-}
-
-.chart-title {
-  font-size: 16px;
-  font-weight: bold;
-  padding: 10px;
-  background-color: #f5f7fa;
-  border-bottom: 1px solid #ebeef5;
-}
-
 .card-header {
   margin-bottom: 1px;
   height: 8px;
   font-weight: bold;
+}
+.percentage-value {
+  display: block;
+  margin-top: 10px;
+  font-size: 28px;
+}
+.percentage-label {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
 }
 </style>
