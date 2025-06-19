@@ -11,7 +11,7 @@
     </el-row>
     <el-card shadow="hover" style="height: 100%">
       <!-- 追踪列表 -->
-      <div id="ContainerTreeView"  style="width: 100%; height: 100%;"></div>
+      <div id="ContainerTreeView" style="width: 100%; height: 100%;"></div>
     </el-card>
 
   </div>
@@ -31,7 +31,199 @@ import {
   register,
   treeToGraphData,
 } from '@antv/g6';
-import {ref} from "vue";
+
+const traceData = {
+  "id": "g1",
+  "name": "Name1",
+  "count": 123456,
+  "label": "538.90",
+  "currency": "Yuan",
+  "rate": 1,
+  "status": "B",
+  "variableName": "V1",
+  "variableValue": 0.341,
+  "variableUp": true,
+  "children": [
+    {
+      "id": "g12",
+      "name": "Deal with LONG label LONG label LONG label LONG label",
+      "count": 123456,
+      "label": "338.00",
+      "rate": 0.627,
+      "status": "R",
+      "currency": "Yuan",
+      "variableName": "V2",
+      "variableValue": 0.179,
+      "variableUp": true,
+      "children": [
+        {
+          "id": "g121",
+          "name": "Name3",
+          "collapsed": true,
+          "count": 123456,
+          "label": "138.00",
+          "rate": 0.123,
+          "status": "B",
+          "currency": "Yuan",
+          "variableName": "V2",
+          "variableValue": 0.27,
+          "variableUp": true,
+          "children": [
+            {
+              "id": "g1211",
+              "name": "Name4",
+              "count": 123456,
+              "label": "138.00",
+              "rate": 1,
+              "status": "B",
+              "currency": "Yuan",
+              "variableName": "V1",
+              "variableValue": 0.164,
+              "variableUp": true,
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "g122",
+          "name": "Name5",
+          "collapsed": true,
+          "count": 123456,
+          "label": "100.00",
+          "rate": 0.296,
+          "status": "G",
+          "currency": "Yuan",
+          "variableName": "V1",
+          "variableValue": 0.259,
+          "variableUp": true,
+          "children": [
+            {
+              "id": "g1221",
+              "name": "Name6",
+              "count": 123456,
+              "label": "40.00",
+              "rate": 0.4,
+              "status": "G",
+              "currency": "Yuan",
+              "variableName": "V1",
+              "variableValue": 0.135,
+              "variableUp": true,
+              "children": [
+                {
+                  "id": "g12211",
+                  "name": "Name6-1",
+                  "count": 123456,
+                  "label": "40.00",
+                  "rate": 1,
+                  "status": "R",
+                  "currency": "Yuan",
+                  "variableName": "V1",
+                  "variableValue": 0.181,
+                  "variableUp": true,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "id": "g1222",
+              "name": "Name7",
+              "count": 123456,
+              "label": "60.00",
+              "rate": 0.6,
+              "status": "G",
+              "currency": "Yuan",
+              "variableName": "V1",
+              "variableValue": 0.239,
+              "variableUp": true,
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "g123",
+          "name": "Name8",
+          "collapsed": true,
+          "count": 123456,
+          "label": "100.00",
+          "rate": 0.296,
+          "status": "DI",
+          "currency": "Yuan",
+          "variableName": "V2",
+          "variableValue": 0.131,
+          "variableUp": true,
+          "children": [
+            {
+              "id": "g1231",
+              "name": "Name8-1",
+              "count": 123456,
+              "label": "100.00",
+              "rate": 1,
+              "status": "DI",
+              "currency": "Yuan",
+              "variableName": "V2",
+              "variableValue": 0.131,
+              "variableUp": true,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g13",
+      "name": "Name9",
+      "count": 123456,
+      "label": "100.90",
+      "rate": 0.187,
+      "status": "B",
+      "currency": "Yuan",
+      "variableName": "V2",
+      "variableValue": 0.221,
+      "variableUp": true,
+      "children": [
+        {
+          "id": "g131",
+          "name": "Name10",
+          "count": 123456,
+          "label": "33.90",
+          "rate": 0.336,
+          "status": "R",
+          "currency": "Yuan",
+          "variableName": "V1",
+          "variableValue": 0.12,
+          "variableUp": true,
+          "children": []
+        },
+        {
+          "id": "g132",
+          "name": "Name11",
+          "count": 123456,
+          "label": "67.00",
+          "rate": 0.664,
+          "status": "G",
+          "currency": "Yuan",
+          "variableName": "V1",
+          "variableValue": 0.241,
+          "variableUp": true,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "g14",
+      "name": "Name12",
+      "count": 123456,
+      "label": "100.00",
+      "rate": 0.186,
+      "status": "G",
+      "currency": "Yuan",
+      "variableName": "V2",
+      "variableValue": 0.531,
+      "variableUp": true,
+      "children": []
+    }
+  ]
+};
 
 const style = document.createElement('style');
 style.innerHTML = `@import url('${iconfont.css}');`;
@@ -45,13 +237,6 @@ const COLORS = {
   DI: '#A7A7A7',
 };
 const GREY_COLOR = '#CED4D9';
-
-const searchQuery = ref('');
-
-// 获取追踪数据（模拟）
-function fetchTraces() {
-  traces.value = mockTraces;
-}
 
 class TreeNode extends Rect {
   get data() {
@@ -233,6 +418,7 @@ class TreeNode extends Rect {
 
   render(attributes = this.parsedAttributes, container) {
     super.render(attributes, container);
+
     this.drawPriceShape(attributes, container);
     this.drawCurrencyShape(attributes, container);
     this.drawPercentShape(attributes, container);
@@ -245,54 +431,50 @@ class TreeNode extends Rect {
 
 register(ExtensionCategory.NODE, 'tree-node', TreeNode);
 
-fetch('https://assets.antv.antgroup.com/g6/decision-tree.json')
-    .then((res) => res.json())
-    .then((data) => {
-      const graph = new Graph({
-        container: 'ContainerTreeView',
-        width: 700, // 容器的宽度
-        height: 500, // 容器的高度
-        fitViewPadding: [20, 40, 50, 20],
-        data: treeToGraphData(data, {
-          getNodeData: (datum, depth) => {
-            if (!datum.style) datum.style = {};
-            datum.style.collapsed = depth >= 2;
-            if (!datum.children) return datum;
-            const {children, ...restDatum} = datum;
-            return {...restDatum, children: children.map((child) => child.id)};
-          },
-        }),
-        node: {
-          type: 'tree-node',
-          style: {
-            size: [202, 60],
-            ports: [{placement: 'left'}, {placement: 'right'}],
-            radius: 4,
-          },
-        },
-        edge: {
-          type: 'cubic-horizontal',
-          style: {
-            stroke: GREY_COLOR,
-          },
-        },
-        layout: {
-          type: 'indented',
-          direction: 'LR',
-          dropCap: false,
-          indent: 300,
-          getHeight: () => 60,
-          preLayout: false,
-        },
-        behaviors: ['zoom-canvas', 'drag-canvas'],
-      });
+const graph = new Graph({
+  container: 'ContainerTreeView',
+  height: 800,
+  width: 1000,
+  data: treeToGraphData(traceData, {
+    getNodeData: (datum, depth) => {
+      if (!datum.style) datum.style = {};
+      datum.style.collapsed = depth >= 2;
+      if (!datum.children) return datum;
+      const {children, ...restDatum} = datum;
+      return {...restDatum, children: children.map((child) => child.id)};
+    },
+  }),
+  node: {
+    type: 'tree-node',
+    style: {
+      size: [202, 60],
+      ports: [{placement: 'left'}, {placement: 'right'}],
+      radius: 4,
+    },
+  },
+  edge: {
+    type: 'cubic-horizontal',
+    style: {
+      stroke: GREY_COLOR,
+    },
+  },
+  layout: {
+    type: 'indented',
+    direction: 'LR',
+    dropCap: false,
+    indent: 300,
+    getHeight: () => 60,
+    preLayout: false,
+  },
+  behaviors: ['zoom-canvas', 'drag-canvas'],
+});
 
-      graph.once(GraphEvent.AFTER_RENDER, () => {
-        graph.fitView();
-      });
+graph.once(GraphEvent.AFTER_RENDER, () => {
+  graph.fitView();
+});
 
-      graph.render();
-    });
+graph.render();
+
 </script>
 
 <style scoped>
