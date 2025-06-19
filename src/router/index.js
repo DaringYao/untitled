@@ -14,12 +14,6 @@ const routes = [
         meta: {title: '首页'}
     },
     {
-        path: '/about',
-        name: 'About',
-        component: About,
-        meta: {title: '关于'}
-    },
-    {
         path: '/',
         name: 'Monitor',
         redirect: '/', // 默认重定向到 /trace
@@ -38,6 +32,12 @@ const routes = [
                 meta: {title: '指标监控'}
             }
         ]
+    },
+    {
+        path: '/about',
+        name: 'About',
+        component: About,
+        meta: {title: '关于'}
     },
     {
         path: '/:pathMatch(.*)*',
