@@ -86,7 +86,7 @@ const activeTab = ref('log');
 const searchForm = ref({
   agent: '',
   instance: '',
-  endpoint: 'Al',
+  endpoint: '',
   timeRange: ['', '']
 });
 
