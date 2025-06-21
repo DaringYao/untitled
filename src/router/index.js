@@ -29,7 +29,7 @@ const routes = [
                 path: 'metrics',
                 name: 'Metrics',
                 component: () => import('../views/monitor/BaseResource.vue'),
-                meta: {title: '指标监控'}
+                meta: {title: '基础资源监控'}
             }
         ]
     },

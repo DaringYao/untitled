@@ -14,10 +14,10 @@
         <el-col :span="6">
           <el-input v-model="queryParams.searchText" placeholder="微服务名称"></el-input>
         </el-col>
-
         <el-col :span="2">
           <el-button type="primary">搜索</el-button>
         </el-col>
+
       </el-row>
     </el-card>
 

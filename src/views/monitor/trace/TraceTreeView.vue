@@ -250,8 +250,8 @@ class TreeNode extends Rect {
   getLabelStyle(attributes) {
     const [width, height] = this.getSize(attributes);
     return {
-      x: -width / 2 + 8,
-      y: -height / 2 + 16,
+      x: -width / 2 ,
+      y: -height / 2 ,
       text: this.data.name,
       fontSize: 12,
       opacity: 0.85,

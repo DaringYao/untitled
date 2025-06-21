@@ -1,6 +1,6 @@
 <template>
   <div class="trace-page">
-    <el-tabs v-model="activeTab" type="card">
+    <el-tabs v-model="activeTab">
       <!--   概览   -->
       <el-tab-pane label="概览" name="overviewView" class="demo-tabs">
         <TraceOverviewView/>
@@ -38,6 +38,9 @@
       <el-tab-pane label="日志" name="traceLog" class="demo-tabs">
         <TraceLog/>
       </el-tab-pane>
+      <el-tab-pane label="告警" name="TraceAlarm" class="demo-tabs">
+        <TraceAlarmView/>
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -50,6 +53,7 @@ import TraceTreeView from './trace/TraceTreeView.vue'
 import Topology from './trace/TopologyChart.vue'
 import TraceServiceView from './trace/TraceServiceView.vue'
 import TraceLog from './trace/TraceLogView.vue'
+import TraceAlarmView from "./trace/TraceAlarmView.vue";
 import TraceInstanceView from "./trace/TraceInstanceView.vue";
 import TracePathView from "./trace/TracePathView.vue";
 
