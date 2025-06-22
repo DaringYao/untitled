@@ -195,6 +195,8 @@ onMounted(() => {
   align-items: center;
   margin-bottom: 15px;
   font-weight: bold;
+  margin-right: 10px;
+  margin-left: 10px;
 }
 
 .resource-card {
