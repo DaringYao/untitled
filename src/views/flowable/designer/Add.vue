@@ -17,6 +17,7 @@
         <div>
           <BaseInfo v-if="step === 1"/>
           <FormDesign v-if="step === 2"/>
+          <FlowDesign v-if="step === 3"/>
         </div>
 
       </el-main>
@@ -29,6 +30,7 @@
 
 import BaseInfo from './BaseInfo.vue'
 import FormDesign from './FormDesign.vue'
+import FlowDesign from './FlowDesign.vue'
 import {ref} from "vue";
 
 const step = ref(2)

@@ -15,22 +15,22 @@ import {ref} from 'vue'
 const formDesign = ref(null)
 const designerConfig = ref({
   //是否显示语言切换菜单
-  languageMenu: false,
+  languageMenu: true,
 
   //是否显示GitHub、文档等外部链接
   externalLink: false,
 
   //是否显示表单模板
-  formTemplates: false,
+  formTemplates: true,
 
   //是否禁止修改唯一名称
-  widgetNameReadonly: false,
+  widgetNameReadonly: true,
 
   //是否显示组件事件属性折叠面板
   eventCollapse: true,
 
   //是否显示清空设计器按钮
-  clearDesignerButton: false,
+  clearDesignerButton: true,
 
   //是否显示预览表单按钮
   previewFormButton: true,
@@ -39,7 +39,7 @@ const designerConfig = ref({
   importJsonButton: true,
 
   //是否显示导出JSON器按钮
-  exportJsonButton: false,
+  exportJsonButton: true,
 
   //是否显示导出代码按钮
   exportCodeButton: false,
