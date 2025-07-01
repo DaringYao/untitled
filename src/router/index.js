@@ -16,7 +16,7 @@ const routes = [
     {
         path: '/',
         name: 'Monitor',
-        redirect: '/', // 默认重定向到 /trace
+        // redirect: '/',
         meta: {title: '服务监控'},
         children: [
             {
@@ -30,6 +30,20 @@ const routes = [
                 name: 'Metrics',
                 component: () => import('../views/monitor/BaseResource.vue'),
                 meta: {title: '基础资源监控'}
+            }
+        ]
+    },
+    {
+        path: '/',
+        name: 'Designer',
+        // redirect: '/',
+        meta: {title: '流程设计'},
+        children: [
+            {
+                path: 'designer',
+                name: 'DesignerList',
+                component: () => import('../views/flowable/designer/List.vue'),
+                meta: {title: '流程配置'}
             }
         ]
     },

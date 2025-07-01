@@ -3,5 +3,5 @@
 </template>
 
 <script setup>
-import SidebarMenu from '../components/menu/SidebarMenu.vue'
+import SidebarMenu from './system/menu/SidebarMenu.vue'
 </script>
