@@ -47,7 +47,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, getCurrentInstance, computed } from 'vue'
-import { NodeUtils } from '../../../utils/desinger/nodeUtils'
+import { NodeUtils } from '../../../../utils/desinger/nodeUtils'
 const { proxy } = getCurrentInstance()
 const emit = defineEmits(['nextChange'])
 let props = defineProps({

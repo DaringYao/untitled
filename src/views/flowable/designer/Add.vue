@@ -1,24 +1,17 @@
 <template>
-  <div class="common-layout">
+  <div>
     <el-container>
-      <el-aside width="200px">
-
-        <div style="height: 300px;">
-          <el-steps direction="vertical" :active="step">
-            <el-step title="基本信息 1"/>
-            <el-step title="表单设计 2"/>
-            <el-step title="流程设计 3"/>
-          </el-steps>
+      <el-header>
+        <div class="custom-style">
+          <el-segmented v-model="value" :options="step"/>
         </div>
+      </el-header>
 
-      </el-aside>
       <el-main>
 
-        <div>
-          <BaseInfo v-if="step === 1"/>
-          <FormDesign v-if="step === 2"/>
-          <FlowDesign v-if="step === 3"/>
-        </div>
+        <BaseInfo v-if="value === '基本信息'"/>
+        <FormDesign v-if="value === '表单设计'"/>
+        <FlowDesign v-if="value === '流程设计'"/>
 
       </el-main>
     </el-container>
@@ -28,19 +21,25 @@
 
 <script setup>
 
-import BaseInfo from './BaseInfo.vue'
-import FormDesign from './FormDesign.vue'
-import FlowDesign from './FlowDesign.vue'
+import BaseInfo from './baseInfo/BaseInfo.vue'
+import FormDesign from './form/FormDesign.vue'
+import FlowDesign from './flow/FlowDesign.vue'
 import {ref} from "vue";
 
-const step = ref(2)
+const value = ref('基本信息')
+const step = ['基本信息', '表单设计', '流程设计']
 
-const saveFormJson = ()=>{
+
+const saveFormJson = () => {
 
 }
 
 </script>
 
 <style scoped>
-
+.custom-style .el-segmented {
+  --el-segmented-item-selected-color: var(--el-text-color-primary);
+  --el-segmented-item-selected-bg-color: #ffd100;
+  --el-border-radius-base: 16px;
+}
 </style>

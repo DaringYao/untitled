@@ -12,7 +12,7 @@
     </el-card>
 
     <el-card style="margin-top: 10px">
-      <el-button type="primary">设计流程</el-button>
+      <el-button type="primary" @click="drawerVisible = true">设计流程</el-button>
       <el-table :data="tableData" border style="width: 100%;margin-top: 10px">
         <el-table-column prop="flowId" label="流程编号" width="120"></el-table-column>
         <el-table-column prop="flowKey" label="流程标识" width="150"></el-table-column>
@@ -49,10 +49,15 @@ const tableData = ref([])
 let queryParams = reactive({
   searchText: null
 })
-const drawerVisible = ref(true)
+let drawerVisible = ref(false)
+
+const designerClick = () => {
+  drawerVisible = true
+  console.log(drawerVisible)
+}
 
 // 模拟后端返回的每条数据结构
-function generateRow(index) {
+const generateRow = (index) => {
   const statusMap = ['激活', '停用', '草稿']
   const statuses = statusMap.map(s => s)
   return {
@@ -68,7 +73,7 @@ function generateRow(index) {
 }
 
 // 生成 N 条测试数据
-function generateTestData(count = 10) {
+const generateTestData = (count = 10) => {
   const data = []
   for (let i = 0; i < count; i++) {
     data.push(generateRow(i))
@@ -80,11 +85,11 @@ onMounted(() => {
   tableData.value = generateTestData(10) // 生成 100 条测试数据
 })
 
-function handleEdit(index) {
+const handleEdit = (index) => {
   alert(`编辑第 ${index + 1} 行`)
 }
 
-function handleDelete(index) {
+const handleDelete = (index) => {
   tableData.value.splice(index, 1)
 }
 </script>

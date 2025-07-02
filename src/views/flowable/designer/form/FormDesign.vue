@@ -1,5 +1,5 @@
 <template>
-  <div class="vform-content">
+  <div >
     <v-form-designer ref="formDesign" :designer-config="designerConfig">
       <template>
         <el-button type="text" @click="saveFormJson"><i class="el-icon-finished"/>保存
@@ -15,7 +15,7 @@ import {ref} from 'vue'
 const formDesign = ref(null)
 const designerConfig = ref({
   //是否显示语言切换菜单
-  languageMenu: true,
+  languageMenu: false,
 
   //是否显示GitHub、文档等外部链接
   externalLink: false,
