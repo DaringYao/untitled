@@ -4,6 +4,8 @@ import {createRouter, createWebHistory} from 'vue-router';
 // 导入页面组件
 import Home from '../views/Home.vue';
 import About from '../views/About.vue';
+import Knowledge from '../views/knowledge/Index.vue'
+import Manager from '../views/Manager.vue'
 
 // 定义路由规则（无需类型注解）
 const routes = [
@@ -12,6 +14,18 @@ const routes = [
         name: 'Home',
         component: Home,
         meta: {title: '首页'}
+    },
+    {
+        path: '/manager',
+        name: 'Manager',
+        component: Manager,
+        meta: {title: '管理',hidden: true}
+    },
+    {
+        path: '/knowledge',
+        name: 'Knowledge',
+        component: Knowledge,
+        meta: {title: '知识库', hidden: true}
     },
     {
         path: '/',

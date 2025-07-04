@@ -48,7 +48,7 @@
                                 @click="approverConfig.nodeApproveList = []">清除</a>
                         </p>
                     </div>
-                    <div class="approver_btn" v-show="approverConfig.setType === 4"> 
+                    <div class="approver_btn" v-show="approverConfig.setType === 4">
                         <el-button type="primary" @click="addRoleApprover">添加/修改部门</el-button>
                         <p class="selected_list">
                             <span v-for="(item, index) in approverConfig.nodeApproveList" :key="index">{{ item.name
@@ -63,9 +63,9 @@
                     <div class="approver_text" v-if="approverConfig.setType === 5">
                         <p>该审批节点设置“发起人自己”后，审批人默认为发起人</p>
                     </div>
-                    <div class="approver_text" v-if="approverConfig.setType === 6">  
-                        <span>直到发起人的第  <el-input-number v-model="approverConfig.directorLevel" :min="1"/> 级主管</span> 
-                    </div> 
+                    <div class="approver_text" v-if="approverConfig.setType === 6">
+                        <span>直到发起人的第  <el-input-number v-model="approverConfig.directorLevel" :min="1"/> 级主管</span>
+                    </div>
                 </div>
                 <div class="approver_block">
                     <p>✍多人审批时采用的审批方式</p>
@@ -108,7 +108,7 @@
 import { ref, watch, computed } from 'vue'
 import $func from '../../utils/desinger/index'
 import { setTypes } from '../../utils/desinger/const'
-import { useStore } from '../../store/index'
+import { useStore } from '../../stores/index'
 import selectUser from '../dialog/selectUserDialog.vue'
 import roleDialog from '../dialog/selectRoleDialog.vue'
 
@@ -215,7 +215,7 @@ const closeDrawer = () => {
 }
 
 .approver_content {
-    padding: 20px 20px 0; 
+    padding: 20px 20px 0;
     border-bottom: 1px solid #f2f2f2;
     min-height: 260px;
     overflow: hidden;
@@ -246,7 +246,7 @@ const closeDrawer = () => {
 .approver_btn {
     .el-radio-group {
         display: unset;
-    } 
+    }
     .el-radio {
         width: 25%;
         margin-bottom: 20px;
@@ -276,7 +276,7 @@ const closeDrawer = () => {
 .approver_text {
     padding: 10px 0px;
     color: #f8642d;
-} 
+}
 .approver_select p:first-of-type,
 .approver_block p {
     line-height: 19px;

@@ -19,9 +19,12 @@ import Sidebar from './home/Sidebar.vue';
 
 .common-container {
   margin-top: 10px;
-  background-color: #f1efef;
   color: white;
   text-decoration-color: #67c23a;
+  overflow-y: auto; /* 启用垂直滚动条 */
+  background-size: cover; /* 根据需要调整背景大小 */
+  background-position: center; /* 根据需要调整背景位置 */
+  background-attachment: fixed; /* 锁定背景图片 */
 }
 
 </style>

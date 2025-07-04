@@ -1,33 +1,61 @@
 <template>
   <el-menu
-      :default-active="activeIndex"
       class="el-menu-demo"
       mode="horizontal"
+      default-active="$route.path"
       :ellipsis="false"
       @select="handleSelect"
   >
-    <el-menu-item index="100">
+    <el-menu-item index="/">
       <img
           style="width: 200px;height: 100%"
           src="/logo/ghost-white.png"
           alt="logo"/>
     </el-menu-item>
-    <el-menu-item index="1">知识库<el-icon><Document /></el-icon></el-menu-item>
+    <el-menu-item index="/knowledge">知识库
+      <el-icon>
+        <Document/>
+      </el-icon>
+    </el-menu-item>
     <el-sub-menu index="2">
       <template #title>工作空间</template>
-      <el-menu-item index="2-1">我的<el-icon><UserFilled /></el-icon></el-menu-item>
-      <el-menu-item index="2-2">设置<el-icon><Setting /></el-icon></el-menu-item>
+      <el-menu-item index="2-1">我的
+        <el-icon>
+          <UserFilled/>
+        </el-icon>
+      </el-menu-item>
+      <el-menu-item index="2-2">设置
+        <el-icon>
+          <Setting/>
+        </el-icon>
+      </el-menu-item>
+      <el-menu-item index="/manager">管理
+        <el-icon>
+          <Setting/>
+        </el-icon>
+      </el-menu-item>
     </el-sub-menu>
   </el-menu>
 </template>
 
-<script lang="ts" setup>
-import {ref} from 'vue'
+<script>
+import { useRouter } from 'vue-router'
 import {Document, Setting, UserFilled} from "@element-plus/icons-vue";
+export default {
+  components: {Document, UserFilled, Setting},
+  setup() {
+    const router = useRouter()
+    const activeIndex = router.currentRoute.value.path === '/' ? '/' : '/manager'
 
-const activeIndex = ref('1')
-const handleSelect = (key: string, keyPath: string[]) => {
-  console.log(key, keyPath)
+    const handleSelect = (key) => {
+      router.push(key)
+    }
+
+    return {
+      activeIndex,
+      handleSelect
+    }
+  }
 }
 </script>
 

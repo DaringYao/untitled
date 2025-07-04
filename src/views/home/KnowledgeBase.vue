@@ -3,7 +3,7 @@
     <h2 style="color: #0352f1">知识库</h2>
     <el-row :gutter="20">
       <el-col :span="3" v-for="(news, index) in newsItems" :key="index">
-        <el-card :body-style="{ padding: '0px' }">
+        <el-card class="el-card-setting" shadow="always" :body-style="{ padding: '0px' }">
           <img :src="news.image" class="image" style="width: 150px; height: 150px;" alt="no img"/>
           <div style="padding: 14px;">
             <span>{{ news.title }}</span>
@@ -31,3 +31,9 @@ let newsItems = ref([
 ]);
 
 </script>
+
+<style scoped>
+.el-card-setting{
+  background-color: transparent;
+}
+</style>
