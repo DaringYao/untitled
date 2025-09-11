@@ -1,4 +1,4 @@
-// src/router/index.js
+
 import {createRouter, createWebHistory} from 'vue-router';
 
 // 导入页面组件

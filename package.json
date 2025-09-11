@@ -16,7 +16,6 @@
     "echarts": "^5.6.0",
     "element-plus": "^2.10.1",
     "pinia": "^2.2.4",
-    "vform3-builds": "^3.0.10",
     "vue": "^3.2.8",
     "vue-router": "^4.5.1",
     "vuex": "^4.1.0"

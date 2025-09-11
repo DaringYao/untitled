@@ -30,7 +30,7 @@ export default defineConfig(({mode}) => {
                 }
             }
         },
-        base: mode === "production" ? '/ant-flow/dist/' : '/',//
+
         plugins: [
             vue(),
             AutoImport({
@@ -40,10 +40,6 @@ export default defineConfig(({mode}) => {
                 resolvers: [ElementPlusResolver()],
             }),
         ],
-
-        optimizeDeps: {
-            include: ['@/./lib/vForm/designer.umd.js']  //此处路径必须跟main.js中import路径完全一致！
-        },
 
         build: {
 
