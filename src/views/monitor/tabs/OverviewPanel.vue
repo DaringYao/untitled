@@ -1,6 +1,6 @@
 <template>
   <div class="overview-panel panel">
-    <h2>资源健康概览</h2>
+    <h1>资源健康概览</h1>
     <div style="margin-bottom: 10px">
       <el-badge value="危险" class="badge" type="danger"/>
       <el-badge value="警告" class="badge" type="warning"/>

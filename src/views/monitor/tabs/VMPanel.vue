@@ -1,6 +1,6 @@
 <template>
   <div class="vm-panel panel">
-    <h3>虚拟机实例列表</h3>
+    <h1>虚拟机实例列表</h1>
     <el-table :data="instances" border style="width: 100%" @row-click="handleRowClick">
       <el-table-column prop="id" label="ID" width="80"></el-table-column>
       <el-table-column prop="hostname" label="主机名"></el-table-column>

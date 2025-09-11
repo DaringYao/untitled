@@ -28,8 +28,9 @@
 <script>
 import Menu from './views/Menu.vue';
 import Header from './views/Header.vue'
-import { useRoute } from 'vue-router';
-import { computed, onMounted, watch } from 'vue';
+import {useRoute} from 'vue-router';
+import {computed, onMounted, watch} from 'vue';
+
 export default {
   components: {
     Header,
@@ -73,5 +74,10 @@ export default {
 
 .common-layout .el-main {
   background-color: #ffffff;
+}
+
+h1 h2 h3 h4 h5 h6 {
+  text-align: left !important;
+  margin: 0;
 }
 </style>

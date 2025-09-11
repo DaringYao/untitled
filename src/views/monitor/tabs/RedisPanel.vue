@@ -1,6 +1,6 @@
 <template>
   <div class="redis-panel panel">
-    <h3>Redis 实例列表</h3>
+    <h1>Redis 实例列表</h1>
     <el-table :data="instances" border style="width: 100%" @row-click="handleRowClick">
       <el-table-column prop="host" label="主机地址"></el-table-column>
       <el-table-column prop="port" label="端口" width="100"></el-table-column>

@@ -37,27 +37,13 @@ const routes = [
                 path: 'trace',
                 name: 'Trace',
                 component: () => import('../views/monitor/TraceView.vue'),
-                meta: {title: '调用链追踪'}
+                meta: {title: '服务追踪'}
             },
             {
                 path: 'metrics',
                 name: 'Metrics',
                 component: () => import('../views/monitor/BaseResource.vue'),
                 meta: {title: '基础资源监控'}
-            }
-        ]
-    },
-    {
-        path: '/',
-        name: 'Designer',
-        // redirect: '/',
-        meta: {title: '流程设计'},
-        children: [
-            {
-                path: 'designer',
-                name: 'DesignerList',
-                component: () => import('../views/flowable/designer/List.vue'),
-                meta: {title: '流程配置'}
             }
         ]
     },

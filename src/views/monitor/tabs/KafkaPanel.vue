@@ -1,6 +1,6 @@
 <template>
   <div class="kafka-panel panel">
-    <h3>Kafka Broker 实例列表</h3>
+    <h1>Kafka Broker 实例列表</h1>
     <el-table :data="instances" border style="width: 100%" @row-click="handleRowClick">
       <el-table-column prop="brokerId" label="Broker ID" width="100"></el-table-column>
       <el-table-column prop="host" label="主机地址"></el-table-column>
