@@ -6,20 +6,8 @@
         <Header/>
       </el-header>
       <el-container>
-        <!-- 左侧菜单 -->
-        <el-aside width="206px">
-          <Menu/>
-        </el-aside>
-        <!-- 右侧内容区域 -->
-        <el-main>
-          <el-breadcrumb separator="/" style="margin-left: 10px">
-            <el-breadcrumb-item v-for="item in breadcrumbList" :key="item.path" :to="item.path">
-              {{ item.meta.title }}
-            </el-breadcrumb-item>
-          </el-breadcrumb>
-          <router-view/>
-        </el-main>
 
+        <router-view/>
       </el-container>
     </el-container>
   </div>
@@ -60,24 +48,5 @@ export default {
 </script>
 
 <style>
-.common-layout .el-header {
-  background-color: #409EFF;
-  color: white;
-  text-align: center;
-  line-height: 60px;
-}
 
-.common-layout .el-aside {
-  background-color: #f5f7fa;
-  height: 100vh;
-}
-
-.common-layout .el-main {
-  background-color: #ffffff;
-}
-
-h1 h2 h3 h4 h5 h6 {
-  text-align: left !important;
-  margin: 0;
-}
 </style>

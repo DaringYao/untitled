@@ -63,7 +63,5 @@ const activeTab = ref('overviewView');
 </script>
 
 <style scoped>
-.trace-page {
-  padding: 20px;
-}
+
 </style>

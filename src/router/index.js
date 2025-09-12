@@ -1,4 +1,3 @@
-
 import {createRouter, createWebHistory} from 'vue-router';
 
 // 导入页面组件
@@ -19,19 +18,8 @@ const routes = [
         path: '/manager',
         name: 'Manager',
         component: Manager,
-        meta: {title: '管理',hidden: true}
-    },
-    {
-        path: '/knowledge',
-        name: 'Knowledge',
-        component: Knowledge,
-        meta: {title: '知识库', hidden: true}
-    },
-    {
-        path: '/',
-        name: 'Monitor',
-        // redirect: '/',
-        meta: {title: '服务监控'},
+        meta: {title: '管理', hidden: false},
+        redirect: '/manager/trace',
         children: [
             {
                 path: 'trace',
@@ -46,7 +34,15 @@ const routes = [
                 meta: {title: '基础资源监控'}
             }
         ]
+
     },
+    {
+        path: '/knowledge',
+        name: 'Knowledge',
+        component: Knowledge,
+        meta: {title: '知识库', hidden: true}
+    },
+
     {
         path: '/about',
         name: 'About',
