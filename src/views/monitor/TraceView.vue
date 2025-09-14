@@ -63,5 +63,7 @@ const activeTab = ref('overviewView');
 </script>
 
 <style scoped>
-
+.demo-tabs{
+  width: 100%;
+}
 </style>
