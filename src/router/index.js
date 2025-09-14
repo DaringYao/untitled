@@ -18,7 +18,7 @@ const routes = [
         path: '/manager',
         name: 'Manager',
         component: Manager,
-        meta: {title: '管理', hidden: false},
+        meta: {title: '应用监测', hidden: false},
         redirect: '/manager/trace',
         children: [
             {
