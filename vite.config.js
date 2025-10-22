@@ -1,18 +1,17 @@
+// vite.config.js
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
-import {ElementPlusResolver} from 'unplugin-vue-components/resolvers'
-import {defineConfig} from 'vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
+import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import path from "path";
-
-// https://vitejs.dev/config/
+import path from 'path'
 
 function resolve(dir) {
     return path.join(__dirname, dir)
 }
 
-export default defineConfig(({mode}) => {
-    console.log(mode);
+export default defineConfig(({ mode }) => {
+    console.log(mode)
     return {
         resolve: {
             alias: {
@@ -30,26 +29,26 @@ export default defineConfig(({mode}) => {
                 }
             }
         },
-
         plugins: [
             vue(),
             AutoImport({
-                resolvers: [ElementPlusResolver()],
+                resolvers: [ElementPlusResolver()]
             }),
             Components({
-                resolvers: [ElementPlusResolver()],
-            }),
+                resolvers: [ElementPlusResolver()]
+            })
         ],
-
+        server: {
+            port: 3000,
+            host: '127.0.0.1',
+            // ✅ 关键配置：解决 history 模式直接访问 404
+            historyApiFallback: true
+        },
         build: {
-
-            /** If you set esmExternals to true, this plugins assumes that
-             all external dependencies are ES modules */
-
             commonjsOptions: {
                 esmExternals: true,
-                include: /node_modules|lib/  //这里记得把lib目录加进来，否则生产打包会报错！！
-            },
+                include: /node_modules|lib/
+            }
         }
     }
 })

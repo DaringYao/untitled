@@ -6,7 +6,6 @@
         <Header/>
       </el-header>
       <el-container>
-
         <router-view/>
       </el-container>
     </el-container>

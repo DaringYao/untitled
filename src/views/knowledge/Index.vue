@@ -11,22 +11,23 @@
             <el-menu-item index="5">圈子</el-menu-item>
           </el-menu>
         </div>
-        <div class="flex-1 flex justify-center retrieve">
-          <!-- 搜索框 -->
-          <el-input
-              v-model="search"
-              placeholder="搜索你感兴趣的内容..."
-              clearable
-              :prefix-icon="Search"
-              class="w-96"
-          />
-        </div>
+
       </el-header>
 
       <el-container class="mx-auto" style="max-width: 1200px;">
         <!-- 主内容区 -->
         <el-main class="bg-gray-50 p-6" style="flex: 1;">
-          <div class="knowledge-segment" />
+          <div class="flex-1 flex justify-center retrieve">
+            <!-- 搜索框 -->
+            <el-input
+                v-model="search"
+                placeholder="搜索你感兴趣的内容..."
+                clearable
+                :prefix-icon="Search"
+                class="w-96"
+            />
+          </div>
+<!--          <div class="knowledge-segment" />-->
 
           <!-- 问题卡片列表 -->
           <el-card
@@ -92,6 +93,11 @@
 
         <!-- 侧边栏 -->
         <el-aside width="300px" class="p-4 bg-white border-l">
+          <el-card>
+            <el-avatar
+                src="https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png"
+            />
+          </el-card>
           <div class="knowledge-segment" />
           <!-- 圈子推荐 -->
           <h3 class="font-bold mb-3">圈子</h3>

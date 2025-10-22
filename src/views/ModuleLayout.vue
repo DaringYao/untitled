@@ -20,6 +20,7 @@ import SidebarMenu from '../views/system/menu/SidebarMenu.vue'
   width: 100%;
   height: 100vh; /* 或根据需要设置高度 */
 }
+
 .sidebar {
   width: 200px;
   flex-shrink: 0; /* 防止在空间不足时被压缩 */
