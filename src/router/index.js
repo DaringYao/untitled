@@ -61,6 +61,12 @@ const routes = [
                 name: 'KnowledgeManage',
                 component: () => import('../views/knowledge/Manage.vue'),
                 meta: {title: '知识管理', icon: 'Files'}
+            },
+            {
+                path: 'category',
+                name: 'KnowledgeCategory',
+                component: () => import('../views/knowledge/Category.vue'),
+                meta: {title: '分类管理', icon: 'Grid'}
             }
         ]
     },

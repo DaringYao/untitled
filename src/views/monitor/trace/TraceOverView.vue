@@ -24,450 +24,190 @@
 
     <el-card style="margin-top: 10px">
       <el-row :gutter="20">
-        <!--请求数-->
+        <!-- 请求数 -->
         <el-col :span="6">
-          <div class="grid-content ep-bg-purple"/>
-          <div class="demo-panel">
-            <el-statistic :value="98500">
-              <template #title>
-                <div style="display: inline-flex; align-items: center">
-                  <h2 style="color: #0352f1">请求量</h2>
-                  <el-tooltip
-                      effect="dark"
-                      content="Number of users who logged into the product in one day"
-                      placement="top"
-                  >
-                    <el-icon style="margin-left: 4px" :size="12">
-                      <Warning/>
-                    </el-icon>
-                  </el-tooltip>
-                </div>
-              </template>
-            </el-statistic>
-            <div class="statistic-footer">
-              <div class="footer-item">
-                <span>较昨日</span>
-                <span class="green">
-              24%
-              <el-icon>
-                <CaretTop/>
-              </el-icon>
-            </span>
-              </div>
-            </div>
-          </div>
+          <StatisticCard
+            title="请求量"
+            :value="98500"
+            title-color="#0352f1"
+            tooltip="请求量统计"
+            :change-percent="24"
+            trend="up"
+          />
           <div id="requestCountChartId" class="chart-container"></div>
-          <div style="margin-top: 30px">
-            <h3>请求量Top5</h3>
-            <div v-for="(item,index) in requestCountTop" :key="index" style="margin-top: 10px">
-              <span>{{ item.label }}</span>
-              <el-progress
-                  :text-inside="true"
-                  :stroke-width="20"
-                  :percentage="item.value / requestCountTop[0].value * 100">
-                <span>{{ item.value }}</span>
-              </el-progress>
-            </div>
-          </div>
+          <TopRankList title="请求量Top5" :data="requestCountTop" />
         </el-col>
 
-        <!--错误数-->
+        <!-- 错误数 -->
         <el-col :span="6">
-          <div class="grid-content ep-bg-purple"/>
-          <div class="demo-panel">
-            <el-statistic :value="693700">
-              <template #title>
-                <div style="display: inline-flex; align-items: center">
-                  <h2 style="color: red">错误数</h2>
-                  <el-tooltip
-                      effect="dark"
-                      content="Number of users who logged into the product in one month"
-                      placement="top"
-                  >
-                    <el-icon style="margin-left: 4px" :size="12">
-                      <Warning/>
-                    </el-icon>
-                  </el-tooltip>
-                </div>
-              </template>
-            </el-statistic>
-            <div class="statistic-footer">
-              <div class="footer-item">
-                <span>较昨日</span>
-                <span class="red">
-              12%
-              <el-icon>
-                <CaretBottom/>
-              </el-icon>
-            </span>
-              </div>
-            </div>
-          </div>
+          <StatisticCard
+            title="错误数"
+            :value="693700"
+            title-color="red"
+            tooltip="错误数统计"
+            :change-percent="12"
+            trend="down"
+          />
           <div id="errorCountChartId" class="chart-container"></div>
-          <div style="margin-top: 30px">
-            <h3>错误数Top5</h3>
-            <div v-for="(item,index) in errorCountTop" :key="index" style="margin-top: 5px">
-              <span>{{ item.label }}</span>
-              <el-progress
-                  :text-inside="true"
-                  :stroke-width="20"
-                  :percentage="item.value / errorCountTop[0].value * 100">
-                <span>{{ item.value }}</span>
-              </el-progress>
-            </div>
-          </div>
+          <TopRankList title="错误数Top5" :data="errorCountTop" />
         </el-col>
 
-        <!--平均耗时-->
+        <!-- 平均耗时 -->
         <el-col :span="6">
-          <div class="grid-content ep-bg-purple"/>
-          <div class="demo-panel">
-            <el-statistic :value="98500">
-              <template #title>
-                <div style="display: inline-flex; align-items: center">
-                  <h2 style="color: #0352f1">平均耗时</h2>
-                  <el-tooltip
-                      effect="dark"
-                      content="Number of users who logged into the product in one day"
-                      placement="top"
-                  >
-                    <el-icon style="margin-left: 4px" :size="12">
-                      <Warning/>
-                    </el-icon>
-                  </el-tooltip>
-                </div>
-              </template>
-            </el-statistic>
-            <div class="statistic-footer">
-              <div class="footer-item">
-                <span>较昨日</span>
-                <span class="red">
-              12%
-              <el-icon>
-                <CaretBottom/>
-              </el-icon>
-            </span>
-              </div>
-            </div>
-          </div>
+          <StatisticCard
+            title="平均耗时"
+            :value="98500"
+            title-color="#0352f1"
+            tooltip="平均响应时间"
+            :change-percent="12"
+            trend="down"
+          />
           <div id="responseTimeAvgChartId" class="chart-container"></div>
-          <div style="margin-top: 30px">
-            <h3>平均耗时Top5</h3>
-            <div v-for="(item,index) in responseTimeAvgTop" :key="index" style="margin-top: 10px">
-              <span>{{ item.label }}</span>
-              <el-progress
-                  :text-inside="true"
-                  :stroke-width="20"
-                  :percentage="item.value / responseTimeAvgTop[0].value * 100">
-                <span>{{ item.value }}</span>
-              </el-progress>
-            </div>
-          </div>
+          <TopRankList title="平均耗时Top5" :data="responseTimeAvgTop" />
         </el-col>
 
-        <!-- 告警-->
+        <!-- 告警 -->
         <el-col :span="5">
-          <div class="grid-content ep-bg-purple"/>
-          <div class="demo-panel">
-            <el-statistic :value="1231231">
-              <template #title>
-                <div style="display: inline-flex; align-items: center">
-                  <h2 style="color: red">告警</h2>
-                  <el-tooltip
-                      effect="dark"
-                      content="Number of users who logged into the product in one day"
-                      placement="top"
-                  >
-                    <el-icon style="margin-left: 4px" :size="12">
-                      <Warning/>
-                    </el-icon>
-                  </el-tooltip>
-                </div>
-              </template>
-            </el-statistic>
-            <div class="statistic-footer">
-              <div class="footer-item">
-                <span>较昨日</span>
-                <span class="red">
-              12%
-              <el-icon>
-                <CaretBottom/>
-              </el-icon>
-            </span>
-              </div>
-            </div>
-          </div>
+          <StatisticCard
+            title="告警"
+            :value="1231231"
+            title-color="red"
+            tooltip="告警数量统计"
+            :change-percent="12"
+            trend="down"
+          />
           <div id="alarmChartId" class="chart-container"></div>
-          <div style="margin-top: 30px">
-            <h3>告警类别统计</h3>
-            <div v-for="(item,index) in alarmTop" :key="index" style="margin-top: 10px">
-              <span>{{ item.label }}</span>
-              <el-progress
-                  :text-inside="true"
-                  :stroke-width="20"
-                  :percentage="item.value / alarmTop[0].value * 100">
-                <span>{{ item.value }}</span>
-              </el-progress>
-            </div>
-          </div>
+          <TopRankList title="告警类别统计" :data="alarmTop" />
         </el-col>
       </el-row>
-
-
     </el-card>
   </div>
 </template>
 
 <script setup>
-import {CaretBottom, CaretTop, Warning} from "@element-plus/icons-vue";
-import {onMounted, reactive, ref} from "vue";
+import { onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import * as echarts from 'echarts';
+import StatisticCard from '@/components/StatisticCard/index.vue';
+import TopRankList from '@/components/TopRankList/index.vue';
+import { createChartOption } from '@/composables/useChart';
 
 const searchForm = ref({
-  agent: '',
+  service: '',
   instance: '',
-  endpoint: '',
-  timeRange: ['', '']
+  endpoint: ''
 });
 
-const initCharts = (elementId, title, color, xAxisData, yAxisData) => {
-  const chartOption = {
-    title: {
-      text: title
-    },
-    color: color,
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: {
-        type: 'cross'
-      }
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '2%',
-      containLabel: true
-    },
+// 图表实例引用
+const chartInstances = ref([]);
 
-// 配置工具箱，包括一个保存为图片的功能
-    toolbox: {
-      feature: {
-        saveAsImage: {},
-      }
-    },
-    xAxis: [
-      {
-        axisPointer: {
-          type: 'shadow' // 默认指示器样式
-        },
-        type: 'category',
-        data: xAxisData,
+// 初始化图表（带 resize 和销毁处理）
+const initChart = (elementId, option) => {
+  const dom = document.getElementById(elementId);
+  if (!dom) return null;
+  const instance = echarts.init(dom);
+  instance.setOption(option);
+  chartInstances.value.push(instance);
+  return instance;
+};
 
-      }
-    ],
-    yAxis: [
-      {
-        type: 'value'
-      }
-    ],
-    series: yAxisData
-  };
-  const chartInstance = echarts.init(document.getElementById(elementId));
-  chartInstance.setOption(chartOption);
-  chartInstance.resize();
-}
+const handleResize = () => {
+  chartInstances.value.forEach(chart => chart?.resize());
+};
 
-const requestCountData = reactive({
-  xAxisData: ['00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'],
-  yAxisData: [
-    {
-      type: 'bar',
+// 图表数据
+const timeAxis = ['00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
 
-      data: [10, 52, 200, 334, 390, 330, 220, 390, 330, 220, 390, 330]
-    }
-  ]
-})
-
-const errorCountData = reactive({
-  xAxisData: ['00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'],
-  yAxisData: [
-    {
-      type: 'bar',
-      data: [10, 52, 200, 334, 390, 330, 220, 390, 330, 220, 390, 330]
-    }
-  ]
-})
-
-const responseTimeAvgData = reactive({
-  xAxisData: ['00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'],
-  yAxisData: [
-    {
-      type: 'line',
-      name: 'p99',
-      data: [11, 22, 22, 11, 22, 22, 33, 22, 33, 22, 22, 33]
-    },
-    {
-      type: 'line',
-      name: 'p90',
-      data: [10, 11, 11, 22, 22, 22, 22, 33, 33, 22, 11, 22]
-    },
-    {
-      type: 'line',
-      name: 'p75',
-      data: [12, 22, 33, 33, 22, 33, 22, 22, 33, 22, 22, 11]
-    },
-    {
-      type: 'line',
-      name: '耗时',
-      data: [11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11]
-    }
-  ]
-})
-
-const alarmData = reactive({
-  xAxisData: ['p1', 'p2', 'p3', 'p4', 'p5'],
-  yAxisData: [
-    {
-      type: 'bar',
-      data: [11, 22, 22, 11, 22]
-    }
-  ]
-})
+const chartConfigs = [
+  {
+    id: 'requestCountChartId',
+    title: '请求量/2h',
+    color: ['#0352f1'],
+    xAxisData: timeAxis,
+    yAxisData: [{ type: 'bar', data: [10, 52, 200, 334, 390, 330, 220, 390, 330, 220, 390, 330] }]
+  },
+  {
+    id: 'errorCountChartId',
+    title: '错误数/2h',
+    color: ['#f1031f'],
+    xAxisData: timeAxis,
+    yAxisData: [{ type: 'bar', data: [10, 52, 200, 334, 390, 330, 220, 390, 330, 220, 390, 330] }]
+  },
+  {
+    id: 'responseTimeAvgChartId',
+    title: '平均耗时/2h',
+    color: ['#fcd201', '#0df604', '#f1031f', '#0352f1'],
+    xAxisData: timeAxis,
+    yAxisData: [
+      { type: 'line', name: 'p99', data: [11, 22, 22, 11, 22, 22, 33, 22, 33, 22, 22, 33] },
+      { type: 'line', name: 'p90', data: [10, 11, 11, 22, 22, 22, 22, 33, 33, 22, 11, 22] },
+      { type: 'line', name: 'p75', data: [12, 22, 33, 33, 22, 33, 22, 22, 33, 22, 22, 11] },
+      { type: 'line', name: '耗时', data: [11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11] }
+    ]
+  },
+  {
+    id: 'alarmChartId',
+    title: '未处理告警数',
+    color: ['#f31b08'],
+    xAxisData: ['p1', 'p2', 'p3', 'p4', 'p5'],
+    yAxisData: [{ type: 'bar', data: [11, 22, 22, 11, 22] }]
+  }
+];
 
 onMounted(() => {
-  initCharts('requestCountChartId', '请求量/2h', ['#0352f1'], requestCountData.xAxisData, requestCountData.yAxisData);
-  initCharts('errorCountChartId', '错误数/2h', ['#f1031f'], errorCountData.xAxisData, errorCountData.yAxisData);
-  initCharts('responseTimeAvgChartId', '平均耗时/2h', ['#fcd201', '#0df604', '#f1031f', '#0352f1'], responseTimeAvgData.xAxisData, responseTimeAvgData.yAxisData);
-  initCharts('alarmChartId', '未处理告警数', ['#f31b08'], alarmData.xAxisData, alarmData.yAxisData);
+  chartConfigs.forEach(config => {
+    initChart(config.id, createChartOption(config));
+  });
+  window.addEventListener('resize', handleResize);
 });
 
-const requestCountTop = reactive([
-  {
-    label: '/system/getUser',
-    value: 39213
-  }, {
-    label: '/system/getUser',
-    value: 21213
-  }, {
-    label: '/system/getUser',
-    value: 11213
-  }, {
-    label: '/system/getUser',
-    value: 10213
-  }, {
-    label: '/system/getUser',
-    value: 1001
-  }
-])
-const errorCountTop = reactive([
-  {
-    label: '/system/getUser',
-    value: 39213
-  }, {
-    label: '/system/getUser',
-    value: 21213
-  }, {
-    label: '/system/getUser',
-    value: 11213
-  }, {
-    label: '/system/getUser',
-    value: 10213
-  }, {
-    label: '/system/getUser',
-    value: 1001
-  }
-])
-const responseTimeAvgTop = reactive([
-  {
-    label: '/system/getUser',
-    value: 39213
-  }, {
-    label: '/system/getUser',
-    value: 21213
-  }, {
-    label: '/system/getUser',
-    value: 11213
-  }, {
-    label: '/system/getUser',
-    value: 10213
-  }, {
-    label: '/system/getUser',
-    value: 1001
-  }
-])
-const alarmTop = reactive([
-  {
-    label: '应用系统',
-    value: 39213
-  }, {
-    label: '微服务',
-    value: 21213
-  }, {
-    label: '实例',
-    value: 11213
-  }, {
-    label: '接口',
-    value: 10213
-  }, {
-    label: '链路',
-    value: 1001
-  }
-])
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleResize);
+  chartInstances.value.forEach(chart => chart?.dispose());
+});
 
+// Top 排名数据
+const requestCountTop = reactive([
+  { label: '/system/getUser', value: 39213 },
+  { label: '/system/login', value: 21213 },
+  { label: '/system/logout', value: 11213 },
+  { label: '/system/list', value: 10213 },
+  { label: '/system/info', value: 1001 }
+]);
+
+const errorCountTop = reactive([
+  { label: '/system/getUser', value: 39213 },
+  { label: '/system/login', value: 21213 },
+  { label: '/system/logout', value: 11213 },
+  { label: '/system/list', value: 10213 },
+  { label: '/system/info', value: 1001 }
+]);
+
+const responseTimeAvgTop = reactive([
+  { label: '/system/getUser', value: 39213 },
+  { label: '/system/login', value: 21213 },
+  { label: '/system/logout', value: 11213 },
+  { label: '/system/list', value: 10213 },
+  { label: '/system/info', value: 1001 }
+]);
+
+const alarmTop = reactive([
+  { label: '应用系统', value: 39213 },
+  { label: '微服务', value: 21213 },
+  { label: '实例', value: 11213 },
+  { label: '接口', value: 10213 },
+  { label: '链路', value: 1001 }
+]);
 
 const handleSearch = () => {
   // 实现搜索逻辑
 };
 </script>
+
 <style scoped>
-
-.demo-panel {
-  margin-left: 10px;
-}
-
 .chart-container {
   height: 200px;
-  margin-top: 30px
+  margin-top: 30px;
 }
-
-:global(h2#card-usage ~ .example .example-showcase) {
-  background-color: var(--el-fill-color) !important;
-}
-
-.statistic-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--el-text-color-regular);
-  margin-top: 16px;
-}
-
-.statistic-footer .footer-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.statistic-footer .footer-item span:last-child {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 4px;
-}
-
-.green {
-  color: var(--el-color-success);
-}
-
-.el-form-query . el-row {
-  height: 34px;
-}
-
-.red {
-  color: var(--el-color-error);
-}
-
 
 .grid-content {
   border-radius: 4px;

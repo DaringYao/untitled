@@ -8,7 +8,6 @@
 </template>
 
 <script setup>
-import Navbar from './home/Navbar.vue';
 import Carousel from './home/Carousel.vue';
 import KnowledgeBase from './home/KnowledgeBase.vue';
 import Projects from './home/Projects.vue';
@@ -19,6 +18,7 @@ import Sidebar from './home/Sidebar.vue';
 
 .common-container {
   margin-top: 10px;
+  margin-right: 20px;
   color: white;
   text-decoration-color: #67c23a;
   overflow-y: auto; /* 启用垂直滚动条 */

@@ -1,24 +1,25 @@
 <template>
   <div class="trace-view">
     <!-- 搜索栏 -->
-    <el-row :gutter="20" style="margin-bottom: 15px;">
+    <el-row :gutter="20" class="search-bar">
       <el-col :span="6">
-        <el-input v-model="searchQuery" placeholder="输入服务名或Trace ID查询"></el-input>
+        <el-input v-model="searchQuery" placeholder="输入服务名或Trace ID查询" clearable />
       </el-col>
       <el-col :span="2">
         <el-button type="primary" @click="fetchTraces">搜索</el-button>
       </el-col>
     </el-row>
-    <el-card shadow="hover" style="height: 100%">
-      <!-- 追踪列表 -->
-      <div id="ContainerTreeView" style="width: 100%; height: 100%;"></div>
-    </el-card>
-
+    <div class="trace-card-wrapper">
+      <el-card shadow="hover" class="trace-card">
+        <div ref="containerRef" class="trace-container"></div>
+      </el-card>
+    </div>
   </div>
 </template>
 
 <script setup>
-import {Rect as GRect, Text as GText} from '@antv/g';
+import { ref, onMounted, onBeforeUnmount, nextTick, shallowRef } from 'vue';
+import { Rect as GRect, Text as GText } from '@antv/g';
 import {
   Badge,
   CommonEvent,
@@ -26,219 +27,84 @@ import {
   Graph,
   GraphEvent,
   iconfont,
-  Label,
   Rect,
   register,
   treeToGraphData,
 } from '@antv/g6';
 
-const traceData = {
-  "id": "g1",
-  "name": "Name1",
-  "count": 123456,
-  "label": "538.90",
-  "currency": "Yuan",
-  "rate": 1,
-  "status": "B",
-  "variableName": "V1",
-  "variableValue": 0.341,
-  "variableUp": true,
-  "children": [
+// ============== 常量配置 ==============
+const STATUS_COLORS = {
+  success: '#60C42D',
+  error: '#F46649',
+  slow: '#DB9D0D',
+  normal: '#1783FF',
+  disabled: '#A7A7A7',
+};
+const STATUS_TEXT = {
+  success: '正常',
+  error: '错误',
+  slow: '慢请求',
+  normal: '正常',
+  disabled: '禁用',
+};
+const GREY_COLOR = '#CED4D9';
+const NODE_SIZE = [220, 60];
+const LAYOUT_INDENT = 280;
+
+// ============== 响应式数据 ==============
+const searchQuery = ref('');
+const containerRef = ref(null);
+const graphInstance = shallowRef(null);  // 使用 shallowRef 避免深度响应
+
+// ============== 模拟数据 ==============
+const mockTraceData = {
+  id: 'span-001',
+  serviceName: 'api-gateway',
+  operationName: 'POST /api/order/create',
+  duration: 538,
+  status: 'success',
+  startTime: '2024-01-15 10:30:00',
+  children: [
     {
-      "id": "g12",
-      "name": "Deal with LONG label LONG label LONG label LONG label",
-      "count": 123456,
-      "label": "338.00",
-      "rate": 0.627,
-      "status": "R",
-      "currency": "Yuan",
-      "variableName": "V2",
-      "variableValue": 0.179,
-      "variableUp": true,
-      "children": [
+      id: 'span-002',
+      serviceName: 'order-service',
+      operationName: 'createOrder',
+      duration: 320,
+      status: 'success',
+      children: [
+        { id: 'span-003', serviceName: 'inventory-service', operationName: 'checkStock', duration: 45, status: 'success', children: [] },
         {
-          "id": "g121",
-          "name": "Name3",
-          "collapsed": true,
-          "count": 123456,
-          "label": "138.00",
-          "rate": 0.123,
-          "status": "B",
-          "currency": "Yuan",
-          "variableName": "V2",
-          "variableValue": 0.27,
-          "variableUp": true,
-          "children": [
-            {
-              "id": "g1211",
-              "name": "Name4",
-              "count": 123456,
-              "label": "138.00",
-              "rate": 1,
-              "status": "B",
-              "currency": "Yuan",
-              "variableName": "V1",
-              "variableValue": 0.164,
-              "variableUp": true,
-              "children": []
-            }
+          id: 'span-004',
+          serviceName: 'payment-service',
+          operationName: 'processPayment',
+          duration: 180,
+          status: 'slow',
+          children: [
+            { id: 'span-005', serviceName: 'bank-gateway', operationName: 'transfer', duration: 150, status: 'success', children: [] }
           ]
         },
-        {
-          "id": "g122",
-          "name": "Name5",
-          "collapsed": true,
-          "count": 123456,
-          "label": "100.00",
-          "rate": 0.296,
-          "status": "G",
-          "currency": "Yuan",
-          "variableName": "V1",
-          "variableValue": 0.259,
-          "variableUp": true,
-          "children": [
-            {
-              "id": "g1221",
-              "name": "Name6",
-              "count": 123456,
-              "label": "40.00",
-              "rate": 0.4,
-              "status": "G",
-              "currency": "Yuan",
-              "variableName": "V1",
-              "variableValue": 0.135,
-              "variableUp": true,
-              "children": [
-                {
-                  "id": "g12211",
-                  "name": "Name6-1",
-                  "count": 123456,
-                  "label": "40.00",
-                  "rate": 1,
-                  "status": "R",
-                  "currency": "Yuan",
-                  "variableName": "V1",
-                  "variableValue": 0.181,
-                  "variableUp": true,
-                  "children": []
-                }
-              ]
-            },
-            {
-              "id": "g1222",
-              "name": "Name7",
-              "count": 123456,
-              "label": "60.00",
-              "rate": 0.6,
-              "status": "G",
-              "currency": "Yuan",
-              "variableName": "V1",
-              "variableValue": 0.239,
-              "variableUp": true,
-              "children": []
-            }
-          ]
-        },
-        {
-          "id": "g123",
-          "name": "Name8",
-          "collapsed": true,
-          "count": 123456,
-          "label": "100.00",
-          "rate": 0.296,
-          "status": "DI",
-          "currency": "Yuan",
-          "variableName": "V2",
-          "variableValue": 0.131,
-          "variableUp": true,
-          "children": [
-            {
-              "id": "g1231",
-              "name": "Name8-1",
-              "count": 123456,
-              "label": "100.00",
-              "rate": 1,
-              "status": "DI",
-              "currency": "Yuan",
-              "variableName": "V2",
-              "variableValue": 0.131,
-              "variableUp": true,
-              "children": []
-            }
-          ]
-        }
+        { id: 'span-006', serviceName: 'notification-service', operationName: 'sendEmail', duration: 25, status: 'error', children: [] }
       ]
     },
-    {
-      "id": "g13",
-      "name": "Name9",
-      "count": 123456,
-      "label": "100.90",
-      "rate": 0.187,
-      "status": "B",
-      "currency": "Yuan",
-      "variableName": "V2",
-      "variableValue": 0.221,
-      "variableUp": true,
-      "children": [
-        {
-          "id": "g131",
-          "name": "Name10",
-          "count": 123456,
-          "label": "33.90",
-          "rate": 0.336,
-          "status": "R",
-          "currency": "Yuan",
-          "variableName": "V1",
-          "variableValue": 0.12,
-          "variableUp": true,
-          "children": []
-        },
-        {
-          "id": "g132",
-          "name": "Name11",
-          "count": 123456,
-          "label": "67.00",
-          "rate": 0.664,
-          "status": "G",
-          "currency": "Yuan",
-          "variableName": "V1",
-          "variableValue": 0.241,
-          "variableUp": true,
-          "children": []
-        }
-      ]
-    },
-    {
-      "id": "g14",
-      "name": "Name12",
-      "count": 123456,
-      "label": "100.00",
-      "rate": 0.186,
-      "status": "G",
-      "currency": "Yuan",
-      "variableName": "V2",
-      "variableValue": 0.531,
-      "variableUp": true,
-      "children": []
-    }
+    { id: 'span-007', serviceName: 'user-service', operationName: 'getUserInfo', duration: 35, status: 'success', children: [] },
+    { id: 'span-008', serviceName: 'log-service', operationName: 'recordLog', duration: 12, status: 'success', children: [] }
   ]
 };
 
-const style = document.createElement('style');
-style.innerHTML = `@import url('${iconfont.css}');`;
-document.head.appendChild(style);
+// ============== 工具函数 ==============
+const calcDurationRate = (duration, rootDuration) => Math.min(duration / rootDuration, 1);
 
-const COLORS = {
-  B: '#1783FF',
-  R: '#F46649',
-  Y: '#DB9D0D',
-  G: '#60C42D',
-  DI: '#A7A7A7',
+// 防抖函数
+const debounce = (fn, delay = 200) => {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
 };
-const GREY_COLOR = '#CED4D9';
 
-class TreeNode extends Rect {
+// ============== 自定义节点 ==============
+class TraceSpanNode extends Rect {
   get data() {
     return this.context.model.getNodeLikeDatum(this.id);
   }
@@ -247,239 +113,344 @@ class TreeNode extends Rect {
     return this.context.model.getChildrenData(this.id);
   }
 
-  getLabelStyle(attributes) {
+  getServiceNameStyle(attributes) {
     const [width, height] = this.getSize(attributes);
-    return {
-      x: -width / 2 ,
-      y: -height / 2 ,
-      text: this.data.name,
-      fontSize: 12,
-      opacity: 0.85,
-      fill: '#000',
-      cursor: 'pointer',
-    };
+    return { x: -width / 2 + 8, y: -height / 2 + 16, text: this.data.serviceName || '', fontSize: 13, fontWeight: 'bold', fill: '#333' };
   }
 
-  getPriceStyle(attributes) {
+  getOperationStyle(attributes) {
+    const [width] = this.getSize(attributes);
+    return { x: -width / 2 + 8, y: 2, text: this.data.operationName || '', fontSize: 11, fill: '#666' };
+  }
+
+  getDurationStyle(attributes) {
     const [width, height] = this.getSize(attributes);
-    return {
-      x: -width / 2 + 8,
-      y: height / 2 - 8,
-      text: this.data.label,
-      fontSize: 16,
-      fill: '#000',
-      opacity: 0.85,
-    };
+    const color = STATUS_COLORS[this.data.status] || STATUS_COLORS.normal;
+    return { x: width / 2 - 8, y: -height / 2 + 16, text: `${this.data.duration || 0}ms`, fontSize: 12, fontWeight: 'bold', textAlign: 'right', fill: color };
   }
 
-  drawPriceShape(attributes, container) {
-    const priceStyle = this.getPriceStyle(attributes);
-    this.upsert('price', GText, priceStyle, container);
+  getStatusStyle(attributes) {
+    const [width] = this.getSize(attributes);
+    const color = STATUS_COLORS[this.data.status] || STATUS_COLORS.normal;
+    return { x: width / 2 - 12, y: -2, width: 8, height: 8, radius: 4, fill: color };
   }
 
-  getCurrencyStyle(attributes) {
-    const [, height] = this.getSize(attributes);
-    return {
-      x: this.shapeMap['price'].getLocalBounds().max[0] + 4,
-      y: height / 2 - 8,
-      text: this.data.currency,
-      fontSize: 12,
-      fill: '#000',
-      opacity: 0.75,
-    };
-  }
-
-  drawCurrencyShape(attributes, container) {
-    const currencyStyle = this.getCurrencyStyle(attributes);
-    this.upsert('currency', GText, currencyStyle, container);
-  }
-
-  getPercentStyle(attributes) {
+  getProgressBarStyle(attributes) {
+    const { radius } = attributes;
     const [width, height] = this.getSize(attributes);
-    return {
-      x: width / 2 - 4,
-      y: height / 2 - 8,
-      text: `${((Number(this.data.variableValue) || 0) * 100).toFixed(2)}%`,
-      fontSize: 12,
-      textAlign: 'right',
-      fill: COLORS[this.data.status],
-    };
-  }
-
-  drawPercentShape(attributes, container) {
-    const percentStyle = this.getPercentStyle(attributes);
-    this.upsert('percent', GText, percentStyle, container);
-  }
-
-  getTriangleStyle(attributes) {
-    const percentMinX = this.shapeMap['percent'].getLocalBounds().min[0];
-    const [, height] = this.getSize(attributes);
-    return {
-      fill: COLORS[this.data.status],
-      x: this.data.variableUp ? percentMinX - 18 : percentMinX,
-      y: height / 2 - 16,
-      fontFamily: 'iconfont',
-      fontSize: 16,
-      text: '\ue62d',
-      transform: this.data.variableUp ? [] : [['rotate', 180]],
-    };
-  }
-
-  drawTriangleShape(attributes, container) {
-    const triangleStyle = this.getTriangleStyle(attributes);
-    this.upsert('triangle', Label, triangleStyle, container);
-  }
-
-  getVariableStyle(attributes) {
-    const [, height] = this.getSize(attributes);
-    return {
-      fill: '#000',
-      fontSize: 12,
-      opacity: 0.45,
-      text: this.data.variableName,
-      textAlign: 'right',
-      x: this.shapeMap['triangle'].getLocalBounds().min[0] - 4,
-      y: height / 2 - 8,
-    };
-  }
-
-  drawVariableShape(attributes, container) {
-    const variableStyle = this.getVariableStyle(attributes);
-    this.upsert('variable', GText, variableStyle, container);
+    const rate = this.data.rate || 0;
+    const color = STATUS_COLORS[this.data.status] || STATUS_COLORS.normal;
+    return { x: -width / 2, y: height / 2 - 4, width, height: 4, radius: [0, 0, radius, radius], fill: `linear-gradient(to right, ${color} ${rate * 100}%, ${GREY_COLOR} ${rate * 100}%)` };
   }
 
   getCollapseStyle(attributes) {
     if (this.childrenData.length === 0) return false;
-    const {collapsed} = attributes;
-    const [width, height] = this.getSize(attributes);
-    return {
-      backgroundFill: '#fff',
-      backgroundHeight: 16,
-      backgroundLineWidth: 1,
-      backgroundRadius: 0,
-      backgroundStroke: GREY_COLOR,
-      backgroundWidth: 16,
-      cursor: 'pointer',
-      fill: GREY_COLOR,
-      fontSize: 16,
-      text: collapsed ? '+' : '-',
-      textAlign: 'center',
-      textBaseline: 'middle',
-      x: width / 2,
-      y: 0,
-    };
+    const { collapsed } = attributes;
+    const [width] = this.getSize(attributes);
+    return { backgroundFill: '#fff', backgroundHeight: 16, backgroundLineWidth: 1, backgroundRadius: 8, backgroundStroke: GREY_COLOR, backgroundWidth: 16, cursor: 'pointer', fill: '#666', fontSize: 14, text: collapsed ? '+' : '-', textAlign: 'center', textBaseline: 'middle', x: width / 2, y: 0 };
   }
 
   drawCollapseShape(attributes, container) {
-    const collapseStyle = this.getCollapseStyle(attributes);
-    const btn = this.upsert('collapse', Badge, collapseStyle, container);
-
-    if (btn && !Reflect.has(btn, '__bind__')) {
-      Reflect.set(btn, '__bind__', true);
-      btn.addEventListener(CommonEvent.CLICK, () => {
-        const {collapsed} = this.attributes;
+    const style = this.getCollapseStyle(attributes);
+    const btn = this.upsert('collapse', Badge, style, container);
+    if (btn && !Reflect.has(btn, '__bindCollapse__')) {
+      Reflect.set(btn, '__bindCollapse__', true);
+      btn.addEventListener(CommonEvent.CLICK, (e) => {
+        e.stopPropagation();
+        const { collapsed } = this.attributes;
         const graph = this.context.graph;
-        if (collapsed) graph.expandElement(this.id);
-        else graph.collapseElement(this.id);
+        collapsed ? graph.expandElement(this.id) : graph.collapseElement(this.id);
       });
     }
   }
 
-  getProcessBarStyle(attributes) {
-    const {rate, status} = this.data;
-    const {radius} = attributes;
-    const color = COLORS[status];
-    const percent = `${Number(rate) * 100}%`;
-    const [width, height] = this.getSize(attributes);
-    return {
-      x: -width / 2,
-      y: height / 2 - 4,
-      width: width,
-      height: 4,
-      radius: [0, 0, radius, radius],
-      fill: `linear-gradient(to right, ${color} ${percent}, ${GREY_COLOR} ${percent})`,
-    };
-  }
-
-  drawProcessBarShape(attributes, container) {
-    const processBarStyle = this.getProcessBarStyle(attributes);
-    this.upsert('process-bar', GRect, processBarStyle, container);
-  }
-
   getKeyStyle(attributes) {
-    const keyStyle = super.getKeyStyle(attributes);
-    return {
-      ...keyStyle,
-      fill: '#fff',
-      lineWidth: 1,
-      stroke: GREY_COLOR,
-    };
+    return { ...super.getKeyStyle(attributes), fill: '#fff', lineWidth: 1, stroke: GREY_COLOR, shadowColor: 'rgba(0,0,0,0.1)', shadowBlur: 4, shadowOffsetY: 2, cursor: this.childrenData.length > 0 ? 'pointer' : 'default' };
   }
 
   render(attributes = this.parsedAttributes, container) {
     super.render(attributes, container);
-
-    this.drawPriceShape(attributes, container);
-    this.drawCurrencyShape(attributes, container);
-    this.drawPercentShape(attributes, container);
-    this.drawTriangleShape(attributes, container);
-    this.drawVariableShape(attributes, container);
-    this.drawProcessBarShape(attributes, container);
+    this.upsert('serviceName', GText, this.getServiceNameStyle(attributes), container);
+    this.upsert('operation', GText, this.getOperationStyle(attributes), container);
+    this.upsert('duration', GText, this.getDurationStyle(attributes), container);
+    this.upsert('status', GRect, this.getStatusStyle(attributes), container);
+    this.upsert('progressBar', GRect, this.getProgressBarStyle(attributes), container);
     this.drawCollapseShape(attributes, container);
   }
 }
 
-register(ExtensionCategory.NODE, 'tree-node', TreeNode);
+// 注册自定义节点（只注册一次）
+let isNodeRegistered = false;
+const registerTraceNode = () => {
+  if (isNodeRegistered) return;
+  register(ExtensionCategory.NODE, 'trace-span-node', TraceSpanNode);
+  isNodeRegistered = true;
+};
 
-const graph = new Graph({
-  container: 'ContainerTreeView',
-  height: 800,
-  width: 1000,
-  data: treeToGraphData(traceData, {
-    getNodeData: (datum, depth) => {
-      if (!datum.style) datum.style = {};
-      datum.style.collapsed = depth >= 2;
-      if (!datum.children) return datum;
-      const {children, ...restDatum} = datum;
-      return {...restDatum, children: children.map((child) => child.id)};
+// ============== 图表初始化 ==============
+const initGraph = (data) => {
+  const container = containerRef.value;
+  if (!container) return;
+
+  // 确保节点已注册
+  registerTraceNode();
+
+  const width = container.clientWidth || 800;
+  const height = container.clientHeight || 600;
+  const rootDuration = data.duration || 1;
+
+  const graph = new Graph({
+    container,
+    width,
+    height,
+    autoFit: 'view',
+    padding: [20, 50, 20, 50],
+    data: treeToGraphData(data, {
+      getNodeData: (datum, depth) => ({
+        ...datum,
+        rate: calcDurationRate(datum.duration, rootDuration),
+        style: { collapsed: depth >= 2 }
+      }),
+    }),
+    node: {
+      type: 'trace-span-node',
+      style: { size: NODE_SIZE, ports: [{ placement: 'left' }, { placement: 'right' }], radius: 6 },
     },
-  }),
-  node: {
-    type: 'tree-node',
-    style: {
-      size: [202, 60],
-      ports: [{placement: 'left'}, {placement: 'right'}],
-      radius: 4,
+    edge: {
+      type: 'cubic-horizontal',
+      style: { stroke: GREY_COLOR },
     },
-  },
-  edge: {
-    type: 'cubic-horizontal',
-    style: {
-      stroke: GREY_COLOR,
+    layout: {
+      type: 'indented',
+      direction: 'LR',
+      dropCap: false,
+      indent: LAYOUT_INDENT,
+      getHeight: () => NODE_SIZE[1],
     },
-  },
-  layout: {
-    type: 'indented',
-    direction: 'LR',
-    dropCap: false,
-    indent: 300,
-    getHeight: () => 60,
-    preLayout: false,
-  },
-  behaviors: ['zoom-canvas', 'drag-canvas'],
+    behaviors: [
+      'zoom-canvas', 
+      'drag-canvas',
+      {
+        type: 'hover-activate',
+        degree: 1,
+      },
+    ],
+  });
+
+  // 添加 tooltip 显示
+  graph.on('node:pointerenter', (event) => {
+    const nodeId = event.target.id;
+    const nodeData = graph.getNodeData(nodeId);
+    if (!nodeData) return;
+    showTooltip(event.nativeEvent || event, nodeData);
+  });
+
+  graph.on('node:pointerleave', () => {
+    hideTooltip();
+  });
+
+  graph.on('canvas:drag', () => {
+    hideTooltip();
+  });
+
+  // 点击节点切换展开/收起
+  graph.on('node:click', (event) => {
+    const nodeId = event.target.id;
+    const nodeData = graph.getNodeData(nodeId);
+    if (!nodeData) return;
+    const children = graph.getChildrenData(nodeId);
+    if (children.length === 0) return;
+    nodeData.style?.collapsed ? graph.expandElement(nodeId) : graph.collapseElement(nodeId);
+  });
+
+  graph.once(GraphEvent.AFTER_RENDER, () => {
+    graph.fitView({ padding: 20 });
+  });
+
+  graph.render();
+  graphInstance.value = graph;
+};
+
+// 窗口大小变化处理（带防抖）
+const handleResize = debounce(() => {
+  const graph = graphInstance.value;
+  const container = containerRef.value;
+  if (!graph || !container) return;
+  
+  graph.setSize(container.clientWidth, container.clientHeight);
+  graph.fitView({ padding: 20 });
+}, 200);
+
+// ============== Tooltip 管理 ==============
+let tooltipEl = null;
+
+const createTooltipEl = () => {
+  if (tooltipEl) return tooltipEl;
+  
+  tooltipEl = document.createElement('div');
+  tooltipEl.className = 'trace-tooltip';
+  tooltipEl.style.cssText = `
+    position: fixed;
+    padding: 12px 16px;
+    background: rgba(0, 0, 0, 0.85);
+    color: #fff;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.6;
+    pointer-events: none;
+    z-index: 9999;
+    max-width: 320px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    display: none;
+  `;
+  document.body.appendChild(tooltipEl);
+  return tooltipEl;
+};
+
+const showTooltip = (event, data) => {
+  const el = createTooltipEl();
+  const statusColor = STATUS_COLORS[data.status] || STATUS_COLORS.normal;
+  const statusText = STATUS_TEXT[data.status] || '未知';
+  const rate = ((data.rate || 0) * 100).toFixed(1);
+  
+  el.innerHTML = `
+    <div style="font-weight: bold; font-size: 14px; margin-bottom: 8px; color: #fff;">
+      ${data.serviceName || '-'}
+    </div>
+    <div style="color: #ccc; margin-bottom: 6px;">
+      <span style="color: #999;">接口:</span> ${data.operationName || '-'}
+    </div>
+    <div style="display: flex; gap: 16px; margin-top: 8px;">
+      <div>
+        <span style="color: #999;">耗时:</span>
+        <span style="color: ${statusColor}; font-weight: bold;">${data.duration || 0}ms</span>
+      </div>
+      <div>
+        <span style="color: #999;">占比:</span>
+        <span style="color: #fff;">${rate}%</span>
+      </div>
+      <div>
+        <span style="color: #999;">状态:</span>
+        <span style="color: ${statusColor};">● ${statusText}</span>
+      </div>
+    </div>
+    ${data.startTime ? `<div style="color: #999; margin-top: 8px; font-size: 11px;">开始时间: ${data.startTime}</div>` : ''}
+  `;
+  
+  // 获取鼠标位置 - 兼容多种事件格式
+  let x, y;
+  if (event.clientX !== undefined) {
+    x = event.clientX;
+    y = event.clientY;
+  } else if (event.client) {
+    x = event.client.x;
+    y = event.client.y;
+  } else {
+    x = event.x || 0;
+    y = event.y || 0;
+  }
+  
+  x += 15;
+  y += 15;
+  
+  // 防止超出屏幕
+  el.style.display = 'block';
+  const rect = el.getBoundingClientRect();
+  const finalX = x + rect.width > window.innerWidth ? x - rect.width - 30 : x;
+  const finalY = y + rect.height > window.innerHeight ? y - rect.height - 30 : y;
+  
+  el.style.left = `${finalX}px`;
+  el.style.top = `${finalY}px`;
+};
+
+const hideTooltip = () => {
+  if (tooltipEl) {
+    tooltipEl.style.display = 'none';
+  }
+};
+
+// ============== 事件处理 ==============
+const fetchTraces = async () => {
+  console.log('搜索条件:', searchQuery.value);
+  // TODO: const res = await request.get('/trace/search', { query: searchQuery.value });
+  
+  if (graphInstance.value) {
+    graphInstance.value.destroy();
+    graphInstance.value = null;
+  }
+  // 延迟初始化确保容器尺寸正确
+  await nextTick();
+  initGraph(mockTraceData);
+};
+
+// iconfont 加载（防止重复加载）
+let iconfontLoaded = false;
+const loadIconFont = () => {
+  if (iconfontLoaded) return;
+  const style = document.createElement('style');
+  style.innerHTML = `@import url('${iconfont.css}');`;
+  document.head.appendChild(style);
+  iconfontLoaded = true;
+};
+
+// ============== 生命周期 ==============
+onMounted(() => {
+  loadIconFont();
+  // 使用 setTimeout 确保容器尺寸已计算
+  setTimeout(() => initGraph(mockTraceData), 100);
+  window.addEventListener('resize', handleResize);
 });
 
-graph.once(GraphEvent.AFTER_RENDER, () => {
-  graph.fitView();
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleResize);
+  hideTooltip();
+  if (tooltipEl) {
+    document.body.removeChild(tooltipEl);
+    tooltipEl = null;
+  }
+  if (graphInstance.value) {
+    graphInstance.value.destroy();
+    graphInstance.value = null;
+  }
 });
-
-graph.render();
-
 </script>
 
 <style scoped>
 .trace-view {
-  padding: 20px;
+  padding: 15px;
   background-color: #f9fafb;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.search-bar {
+  flex-shrink: 0;
+  margin-bottom: 15px;
+}
+
+.trace-card-wrapper {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.trace-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.trace-card :deep(.el-card__body) {
+  flex: 1;
+  padding: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.trace-container {
+  width: 100%;
+  height: 100%;
 }
 </style>

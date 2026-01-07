@@ -10,7 +10,7 @@
 
     <el-row :gutter="20" style="margin-bottom: 20px;">
       <el-col :span="6" v-for="item in summaryData" :key="item.resourceType">
-        <el-card shadow="hover" class="resource-card">
+        <el-card shadow="hover" class="resource-card" @click="handleCardClick(item)">
           <div class="card-header">
             <span>{{ item.resourceType }}</span>
             <el-tag type="info">{{ item.instanceCount }} 个实例</el-tag>
@@ -55,8 +55,28 @@
 </template>
 
 <script setup>
-import {ref, onMounted} from 'vue';
+import { ref, onMounted } from 'vue';
 import axios from 'axios';
+
+// 定义 emit
+const emit = defineEmits(['navigate-to-tab']);
+
+// 资源类型与 tab 名称的映射
+const resourceTabMap = {
+  '虚拟机': 'vm',
+  'MySQL': 'mysql',
+  'MariaDB': 'mariadb',
+  'Kafka': 'kafka',
+  'Redis': 'redis'
+};
+
+// 处理卡片点击
+const handleCardClick = (item) => {
+  const tabName = resourceTabMap[item.resourceType];
+  if (tabName) {
+    emit('navigate-to-tab', tabName);
+  }
+};
 
 // 📦 数据源（可切换）
 const summaryData = ref([]);
@@ -203,11 +223,13 @@ onMounted(() => {
   border-radius: 8px;
   transition: all 0.3s ease-in-out;
   margin-bottom: 15px;
+  cursor: pointer;
 }
 
 .resource-card:hover {
   transform: translateY(-5px);
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.1);
+  border-color: #409eff;
 }
 
 .metric-item {
