@@ -14,17 +14,18 @@ import Projects from './home/Projects.vue';
 import Sidebar from './home/Sidebar.vue';
 
 </script>
-<style>
-
+<style scoped>
 .common-container {
-  margin-top: 10px;
-  margin-right: 20px;
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
   color: white;
   text-decoration-color: #67c23a;
-  overflow-y: auto; /* 启用垂直滚动条 */
-  background-size: cover; /* 根据需要调整背景大小 */
-  background-position: center; /* 根据需要调整背景位置 */
-  background-attachment: fixed; /* 锁定背景图片 */
+  overflow-y: auto;
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  box-sizing: border-box;
 }
-
 </style>

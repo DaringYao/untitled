@@ -3,12 +3,15 @@
     <!-- 顶部标题区 -->
     <div class="header-section">
       <div class="title-area">
-        <h2>知识库概览</h2>
+        <h2>
+          <el-icon class="title-icon" :size="28"><DataAnalysis /></el-icon>
+          知识库概览
+        </h2>
         <p class="subtitle">知识库整体运营数据统计与分析</p>
       </div>
       <el-button-group>
-        <el-button type="primary" @click="refreshData">刷新数据</el-button>
-        <el-button @click="exportReport">导出报表</el-button>
+        <el-button type="primary" :icon="Refresh" @click="refreshData">刷新数据</el-button>
+        <el-button :icon="Download" @click="exportReport">导出报表</el-button>
       </el-button-group>
     </div>
 
@@ -88,11 +91,14 @@
     <el-row :gutter="20" class="content-row">
       <!-- 左侧主要内容区 -->
       <el-col :span="16">
-        <!-- 分类分布饼图 -->
+        <!-- 分类分布统计 -->
         <el-card shadow="never" class="chart-card">
           <template #header>
             <div class="card-header">
-              <span>分类分布统计</span>
+              <span>
+                <el-icon><PieChart /></el-icon>
+                分类分布统计
+              </span>
               <div class="header-actions">
                 <el-radio-group v-model="chartTimeRange" size="small">
                   <el-radio-button label="week">周</el-radio-button>
@@ -102,8 +108,46 @@
               </div>
             </div>
           </template>
+          <div class="chart-wrapper">
+            <div class="chart-container">
+              <div ref="pieChartRef" class="chart"></div>
+            </div>
+            <div class="category-legend">
+              <div class="legend-title">分类详情</div>
+              <div class="legend-list">
+                <div 
+                  v-for="(item, index) in categoryDistribution" 
+                  :key="index" 
+                  class="legend-item"
+                  @mouseenter="highlightCategory(item.name)"
+                  @mouseleave="unhighlightCategory()"
+                >
+                  <div class="legend-color" :style="{ backgroundColor: getCategoryColor(index) }"></div>
+                  <div class="legend-info">
+                    <div class="legend-name">{{ item.name }}</div>
+                    <div class="legend-stats">
+                      <span class="legend-value">{{ item.value }} 篇</span>
+                      <span class="legend-percent">{{ getPercentage(item.value) }}%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </el-card>
+
+        <!-- 分类分布柱状图 -->
+        <el-card shadow="never" class="bar-chart-card" style="margin-top: 20px">
+          <template #header>
+            <div class="card-header">
+              <span>
+                <el-icon><Histogram /></el-icon>
+                分类文章分布
+              </span>
+            </div>
+          </template>
           <div class="chart-container">
-            <div ref="pieChartRef" class="chart"></div>
+            <div ref="barChartRef" class="chart"></div>
           </div>
         </el-card>
 
@@ -111,7 +155,10 @@
         <el-card shadow="never" class="hot-articles-card" style="margin-top: 20px">
           <template #header>
             <div class="card-header">
-              <span>热门文章 Top 10</span>
+              <span>
+                <el-icon><TrendCharts /></el-icon>
+                热门文章 Top 10
+              </span>
               <div class="header-actions">
                 <el-button type="text" @click="showAllArticles">查看全部</el-button>
               </div>
@@ -145,7 +192,10 @@
         <el-card shadow="never" class="recent-updates-card">
           <template #header>
             <div class="card-header">
-              <span>最近更新</span>
+              <span>
+                <el-icon><Clock /></el-icon>
+                最近更新
+              </span>
               <div class="header-actions">
                 <el-button type="text" @click="showRecentUpdates">查看更多</el-button>
               </div>
@@ -171,7 +221,10 @@
         <el-card shadow="never" class="trend-chart-card" style="margin-top: 20px">
           <template #header>
             <div class="card-header">
-              <span>阅读趋势</span>
+              <span>
+                <el-icon><DataLine /></el-icon>
+                阅读趋势
+              </span>
               <div class="header-actions">
                 <el-radio-group v-model="trendTimeRange" size="small">
                   <el-radio-button label="week">周</el-radio-button>
@@ -188,7 +241,10 @@
         <!-- 快捷操作 -->
         <el-card shadow="never" class="quick-actions-card" style="margin-top: 20px">
           <template #header>
-            <span>快捷操作</span>
+            <span>
+              <el-icon><Operation /></el-icon>
+              快捷操作
+            </span>
           </template>
           <div class="actions-grid">
             <div class="action-item" @click="createNewArticle">
@@ -215,10 +271,27 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue';
+import { ref, onMounted, nextTick, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { Document, Reading, Star, Collection, EditPen, FolderOpened, ChatLineRound, Download } from '@element-plus/icons-vue';
+import { 
+  Document, 
+  Reading, 
+  Star, 
+  Collection, 
+  EditPen, 
+  FolderOpened, 
+  ChatLineRound, 
+  Download,
+  DataAnalysis,
+  Refresh,
+  PieChart,
+  TrendCharts,
+  Clock,
+  DataLine,
+  Operation,
+  Histogram
+} from '@element-plus/icons-vue';
 
 const router = useRouter();
 
@@ -233,18 +306,70 @@ const stats = ref({
   likesChange: 15
 });
 
-// 分类分布数据
+// 分类分布数据（增加更多测试数据）
 const categoryDistribution = ref([
-  { name: '前端', value: 35 },
-  { name: '后端', value: 28 },
-  { name: '数据库', value: 15 },
-  { name: '运维', value: 12 },
-  { name: '工具', value: 10 },
-  { name: '架构', value: 8 },
-  { name: 'AI/ML', value: 5 },
-  { name: '安全', value: 3 },
-  { name: '测试', value: 2 }
+  { name: '前端开发', value: 45 },
+  { name: '后端开发', value: 38 },
+  { name: '数据库', value: 22 },
+  { name: 'DevOps', value: 18 },
+  { name: '工具效率', value: 15 },
+  { name: '架构设计', value: 12 },
+  { name: 'AI/ML', value: 10 },
+  { name: '网络安全', value: 8 },
+  { name: '移动开发', value: 7 },
+  { name: '测试', value: 5 },
+  { name: '产品设计', value: 4 },
+  { name: '其他', value: 3 }
 ]);
+
+// 分类颜色
+const categoryColors = [
+  '#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de',
+  '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#d4a373',
+  '#5fb878', '#01aaed'
+];
+
+let pieChartInstance = null;
+
+// 计算总数
+const totalArticles = computed(() => {
+  return categoryDistribution.value.reduce((sum, item) => sum + item.value, 0);
+});
+
+// 计算百分比
+const getPercentage = (value) => {
+  if (totalArticles.value === 0) return 0;
+  return ((value / totalArticles.value) * 100).toFixed(1);
+};
+
+// 获取分类颜色
+const getCategoryColor = (index) => {
+  return categoryColors[index % categoryColors.length];
+};
+
+// 高亮分类
+const highlightCategory = (name) => {
+  if (pieChartInstance) {
+    const dataIndex = categoryDistribution.value.findIndex(item => item.name === name);
+    if (dataIndex !== -1) {
+      pieChartInstance.dispatchAction({
+        type: 'highlight',
+        seriesIndex: 0,
+        dataIndex: dataIndex
+      });
+    }
+  }
+};
+
+// 取消高亮
+const unhighlightCategory = () => {
+  if (pieChartInstance) {
+    pieChartInstance.dispatchAction({
+      type: 'downplay',
+      seriesIndex: 0
+    });
+  }
+};
 
 // 阅读趋势数据
 const readingTrend = ref([
@@ -459,6 +584,7 @@ const recentUpdates = ref([
 
 // 图表相关
 const pieChartRef = ref(null);
+const barChartRef = ref(null);
 const trendChartRef = ref(null);
 const chartTimeRange = ref('month');
 const trendTimeRange = ref('week');
@@ -469,6 +595,7 @@ const trendTimeRange = ref('week');
 onMounted(async () => {
   await nextTick();
   await initPieChart();
+  await initBarChart();
   await initTrendChart();
 });
 
@@ -477,43 +604,164 @@ const initPieChart = async () => {
   if (!pieChartRef.value) return;
   
   const echarts = await import('echarts');
-  const chart = echarts.default.init(pieChartRef.value);
+  pieChartInstance = echarts.default.init(pieChartRef.value);
   
   const option = {
     tooltip: {
       trigger: 'item',
-      formatter: '{a} <br/>{b}: {c} ({d}%){br/}文章数量占比'
-    },
-    legend: {
-      orient: 'vertical',
-      left: 'left',
+      formatter: '{b}<br/>文章数：{c} 篇<br/>占比：{d}%',
+      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      borderColor: '#333',
+      borderWidth: 0,
       textStyle: {
+        color: '#fff',
         fontSize: 12
       }
     },
+    color: categoryColors,
     series: [
       {
         name: '分类分布',
         type: 'pie',
-        radius: ['40%', '70%'],
-        avoidLabelOverlap: false,
+        radius: ['45%', '75%'],
+        center: ['50%', '50%'],
+        avoidLabelOverlap: true,
         itemStyle: {
-          borderRadius: 10,
+          borderRadius: 8,
           borderColor: '#fff',
-          borderWidth: 2
+          borderWidth: 2,
+          shadowBlur: 10,
+          shadowColor: 'rgba(0, 0, 0, 0.2)'
         },
         label: {
           show: true,
-          formatter: '{b}: {c} ({d}%){br/}篇文章'
+          position: 'outside',
+          formatter: '{b}\n{d}%',
+          fontSize: 11,
+          fontWeight: 'bold'
         },
         emphasis: {
           label: {
             show: true,
             fontSize: 14,
             fontWeight: 'bold'
+          },
+          itemStyle: {
+            shadowBlur: 20,
+            shadowOffsetX: 0,
+            shadowColor: 'rgba(0, 0, 0, 0.5)'
           }
         },
+        labelLine: {
+          show: true,
+          length: 15,
+          length2: 10,
+          smooth: true
+        },
         data: categoryDistribution.value
+      }
+    ]
+  };
+  
+  pieChartInstance.setOption(option);
+  
+  // 响应窗口大小变化
+  window.addEventListener('resize', () => {
+    pieChartInstance.resize();
+  });
+};
+
+// 初始化柱状图
+const initBarChart = async () => {
+  if (!barChartRef.value) return;
+  
+  const echarts = await import('echarts');
+  const chart = echarts.default.init(barChartRef.value);
+  
+  const option = {
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: {
+        type: 'shadow'
+      },
+      formatter: '{b}<br/>文章数：{c} 篇',
+      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      borderColor: '#333',
+      borderWidth: 0,
+      textStyle: {
+        color: '#fff',
+        fontSize: 12
+      }
+    },
+    grid: {
+      left: '3%',
+      right: '4%',
+      bottom: '3%',
+      top: '10%',
+      containLabel: true
+    },
+    xAxis: {
+      type: 'category',
+      data: categoryDistribution.value.map(item => item.name),
+      axisLabel: {
+        interval: 0,
+        rotate: 30,
+        fontSize: 11
+      },
+      axisLine: {
+        lineStyle: {
+          color: '#e4e7ed'
+        }
+      }
+    },
+    yAxis: {
+      type: 'value',
+      name: '文章数',
+      axisLabel: {
+        formatter: '{value} 篇'
+      },
+      axisLine: {
+        show: true,
+        lineStyle: {
+          color: '#e4e7ed'
+        }
+      },
+      splitLine: {
+        lineStyle: {
+          color: '#f0f2f5',
+          type: 'dashed'
+        }
+      }
+    },
+    series: [
+      {
+        name: '文章数',
+        type: 'bar',
+        data: categoryDistribution.value.map(item => item.value),
+        itemStyle: {
+          color: (params) => {
+            return categoryColors[params.dataIndex % categoryColors.length];
+          },
+          borderRadius: [6, 6, 0, 0],
+          shadowBlur: 10,
+          shadowColor: 'rgba(0, 0, 0, 0.1)',
+          shadowOffsetY: 4
+        },
+        emphasis: {
+          itemStyle: {
+            shadowBlur: 20,
+            shadowColor: 'rgba(0, 0, 0, 0.3)'
+          }
+        },
+        label: {
+          show: true,
+          position: 'top',
+          formatter: '{c}',
+          fontSize: 11,
+          fontWeight: 'bold',
+          color: '#606266'
+        },
+        barWidth: '60%'
       }
     ]
   };
@@ -663,6 +911,13 @@ const handleRowClick = (row) => {
   margin: 0 0 8px 0;
   font-size: 24px;
   color: #1f2d3d;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title-icon {
+  color: #409eff;
 }
 
 .subtitle {
@@ -746,6 +1001,14 @@ const handleRowClick = (row) => {
   justify-content: space-between;
   align-items: center;
   width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.card-header > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .header-actions {
@@ -754,19 +1017,119 @@ const handleRowClick = (row) => {
   gap: 8px;
 }
 
-.chart-card, .hot-articles-card, .recent-updates-card, .trend-chart-card, .quick-actions-card {
+.chart-card, .hot-articles-card, .recent-updates-card, .trend-chart-card, .quick-actions-card, .bar-chart-card {
   border: none;
   border-radius: 8px;
 }
 
+.chart-wrapper {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
 .chart-container {
-  height: 300px;
+  flex: 1;
+  height: 350px;
   width: 100%;
+  min-width: 0;
 }
 
 .chart {
   width: 100%;
   height: 100%;
+}
+
+/* 分类图例样式 */
+.category-legend {
+  width: 280px;
+  flex-shrink: 0;
+}
+
+.legend-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #e4e7ed;
+}
+
+.legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.legend-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.legend-list::-webkit-scrollbar-thumb {
+  background: #dcdfe6;
+  border-radius: 3px;
+}
+
+.legend-list::-webkit-scrollbar-thumb:hover {
+  background: #c0c4cc;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.legend-item:hover {
+  background: #f5f7fa;
+  transform: translateX(4px);
+}
+
+.legend-color {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.legend-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.legend-name {
+  font-size: 13px;
+  color: #606266;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.legend-stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+
+.legend-value {
+  color: #303133;
+  font-weight: 600;
+}
+
+.legend-percent {
+  color: #909399;
+  background: #f5f7fa;
+  padding: 2px 6px;
+  border-radius: 3px;
 }
 
 .article-title {

@@ -5,6 +5,116 @@
       <el-button type="primary" icon="Plus" @click="openAddDialog">新增知识</el-button>
     </div>
 
+    <!-- 统计卡片 -->
+    <el-row :gutter="20" class="stats-row">
+      <el-col :span="6">
+        <el-card shadow="hover" class="stat-card total-card">
+          <div class="stat-content">
+            <div class="stat-icon">
+              <el-icon :size="40"><Document /></el-icon>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value">{{ statistics.total }}</div>
+              <div class="stat-label">知识总数</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card shadow="hover" class="stat-card views-card">
+          <div class="stat-content">
+            <div class="stat-icon">
+              <el-icon :size="40"><View /></el-icon>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value">{{ statistics.totalViews }}</div>
+              <div class="stat-label">总阅读量</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card shadow="hover" class="stat-card likes-card">
+          <div class="stat-content">
+            <div class="stat-icon">
+              <el-icon :size="40"><Star /></el-icon>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value">{{ statistics.totalLikes }}</div>
+              <div class="stat-label">总点赞数</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card shadow="hover" class="stat-card avg-card">
+          <div class="stat-content">
+            <div class="stat-icon">
+              <el-icon :size="40"><TrendCharts /></el-icon>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value">{{ statistics.avgViews }}</div>
+              <div class="stat-label">平均阅读量</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <!-- 分类统计图表 -->
+    <el-row :gutter="20" class="charts-row">
+      <el-col :span="12">
+        <el-card shadow="hover">
+          <template #header>
+            <div class="card-header">
+              <span>分类统计</span>
+            </div>
+          </template>
+          <div class="category-stats">
+            <div 
+              v-for="cat in categoryStats" 
+              :key="cat.name" 
+              class="category-item"
+            >
+              <div class="category-info">
+                <el-tag :type="cat.type" size="small">{{ cat.name }}</el-tag>
+                <span class="category-count">{{ cat.count }} 篇</span>
+              </div>
+              <el-progress 
+                :percentage="cat.percentage" 
+                :color="getProgressColor(cat.type)"
+              />
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :span="12">
+        <el-card shadow="hover">
+          <template #header>
+            <div class="card-header">
+              <span>热门知识 TOP 5</span>
+            </div>
+          </template>
+          <div class="top-list">
+            <div 
+              v-for="(item, index) in topKnowledge" 
+              :key="item.id" 
+              class="top-item"
+            >
+              <div class="rank" :class="`rank-${index + 1}`">{{ index + 1 }}</div>
+              <div class="top-info">
+                <div class="top-title">{{ item.title }}</div>
+                <div class="top-meta">
+                  <span><el-icon><View /></el-icon> {{ item.views }}</span>
+                  <span><el-icon><Star /></el-icon> {{ item.likes }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+
     <!-- 搜索和筛选 -->
     <el-card shadow="never" style="margin-bottom: 20px;">
       <el-row :gutter="16">
@@ -135,6 +245,7 @@ import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router';
 import { marked } from 'marked';
+import { Document, View, Star, TrendCharts } from '@element-plus/icons-vue';
 
 const router = useRouter();
 const loading = ref(false);
@@ -249,6 +360,48 @@ const [count, setCount] = useState(0);
 
 const viewingKnowledge = ref(null);
 
+// 统计数据
+const statistics = computed(() => {
+  const total = knowledgeList.value.length;
+  const totalViews = knowledgeList.value.reduce((sum, item) => sum + item.views, 0);
+  const totalLikes = knowledgeList.value.reduce((sum, item) => sum + item.likes, 0);
+  const avgViews = total > 0 ? Math.round(totalViews / total) : 0;
+  
+  return {
+    total,
+    totalViews,
+    totalLikes,
+    avgViews
+  };
+});
+
+// 分类统计
+const categoryStats = computed(() => {
+  const stats = availableCategories.value.map(cat => {
+    const count = knowledgeList.value.filter(item => item.category === cat.value).length;
+    const percentage = knowledgeList.value.length > 0 
+      ? Math.round((count / knowledgeList.value.length) * 100) 
+      : 0;
+    
+    return {
+      name: cat.name,
+      value: cat.value,
+      type: cat.type,
+      count,
+      percentage
+    };
+  });
+  
+  return stats.filter(s => s.count > 0).sort((a, b) => b.count - a.count);
+});
+
+// 热门知识 TOP 5
+const topKnowledge = computed(() => {
+  return [...knowledgeList.value]
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 5);
+});
+
 const filteredKnowledgeList = computed(() => {
   let list = knowledgeList.value;
   
@@ -285,6 +438,17 @@ const getCategoryType = (category) => {
 const getCategoryLabel = (category) => {
   const cat = availableCategories.value.find(c => c.value === category);
   return cat?.name || '未知';
+};
+
+const getProgressColor = (type) => {
+  const colorMap = {
+    'primary': '#409eff',
+    'success': '#67c23a',
+    'warning': '#e6a23c',
+    'danger': '#f56c6c',
+    'info': '#909399'
+  };
+  return colorMap[type] || '#409eff';
 };
 
 const goToCategoryManage = () => {
@@ -384,11 +548,197 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.knowledge-manage {
+  padding: 20px;
+}
+
 .toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
+}
+
+/* 统计卡片样式 */
+.stats-row {
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  border-radius: 8px;
+  transition: all 0.3s;
+  cursor: pointer;
+}
+
+.stat-card:hover {
+  transform: translateY(-4px);
+}
+
+.stat-content {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+.total-card .stat-icon {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+.views-card .stat-icon {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+}
+
+.likes-card .stat-icon {
+  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+}
+
+.avg-card .stat-icon {
+  background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+}
+
+.stat-info {
+  flex: 1;
+}
+
+.stat-value {
+  font-size: 32px;
+  font-weight: bold;
+  color: #303133;
+  margin-bottom: 8px;
+}
+
+.stat-label {
+  font-size: 14px;
+  color: #909399;
+}
+
+/* 图表行样式 */
+.charts-row {
+  margin-bottom: 20px;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+/* 分类统计样式 */
+.category-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 10px 0;
+}
+
+.category-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.category-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.category-count {
+  font-size: 14px;
+  color: #606266;
+  font-weight: 600;
+}
+
+/* 热门列表样式 */
+.top-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 10px 0;
+}
+
+.top-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  background: #f5f7fa;
+  border-radius: 8px;
+  transition: all 0.3s;
+}
+
+.top-item:hover {
+  background: #e8eaf0;
+  transform: translateX(4px);
+}
+
+.rank {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-weight: bold;
+  font-size: 16px;
+  background: #909399;
+  color: white;
+}
+
+.rank-1 {
+  background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+  color: #333;
+}
+
+.rank-2 {
+  background: linear-gradient(135deg, #c0c0c0 0%, #e8e8e8 100%);
+  color: #333;
+}
+
+.rank-3 {
+  background: linear-gradient(135deg, #cd7f32 0%, #e6a45a 100%);
+  color: white;
+}
+
+.top-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.top-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-meta {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.top-meta span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .pagination-wrapper {

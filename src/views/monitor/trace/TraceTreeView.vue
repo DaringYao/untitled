@@ -1,18 +1,71 @@
 <template>
   <div class="trace-view">
     <!-- 搜索栏 -->
-    <el-row :gutter="20" class="search-bar">
-      <el-col :span="6">
-        <el-input v-model="searchQuery" placeholder="输入服务名或Trace ID查询" clearable />
-      </el-col>
-      <el-col :span="2">
-        <el-button type="primary" @click="fetchTraces">搜索</el-button>
-      </el-col>
-    </el-row>
+    <div class="search-bar">
+      <el-input 
+        v-model="searchQuery" 
+        placeholder="输入服务名或Trace ID查询" 
+        clearable 
+        class="search-input"
+        :prefix-icon="Search"
+      />
+      <el-select v-model="statusFilter" placeholder="状态筛选" clearable class="status-select">
+        <el-option label="全部" value="" />
+        <el-option label="正常" value="success" />
+        <el-option label="错误" value="error" />
+        <el-option label="慢请求" value="slow" />
+      </el-select>
+      <el-button type="primary" :icon="Search" @click="fetchTraces">搜索</el-button>
+      <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <div class="toolbar-right">
+        <el-button-group>
+          <el-tooltip content="适应画布" placement="top">
+            <el-button :icon="FullScreen" @click="handleFitView" />
+          </el-tooltip>
+          <el-tooltip content="展开全部" placement="top">
+            <el-button :icon="Expand" @click="handleExpandAll" />
+          </el-tooltip>
+          <el-tooltip content="收起全部" placement="top">
+            <el-button :icon="Fold" @click="handleCollapseAll" />
+          </el-tooltip>
+        </el-button-group>
+      </div>
+    </div>
+    
+    <!-- 图表区域 -->
     <div class="trace-card-wrapper">
-      <el-card shadow="hover" class="trace-card">
+      <el-card shadow="never" class="trace-card">
         <div ref="containerRef" class="trace-container"></div>
+        
+        <!-- 加载状态 -->
+        <div v-if="loading" class="loading-overlay">
+          <el-icon class="loading-icon"><Loading /></el-icon>
+          <span>加载中...</span>
+        </div>
+        
+        <!-- 空状态 -->
+        <el-empty v-if="!loading && !hasData" description="暂无追踪数据" />
       </el-card>
+    </div>
+    
+    <!-- 图例 -->
+    <div class="legend-bar">
+      <div class="legend-item">
+        <span class="legend-dot success"></span>
+        <span>正常</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-dot slow"></span>
+        <span>慢请求</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-dot error"></span>
+        <span>错误</span>
+      </div>
+      <div class="legend-info">
+        <el-icon><InfoFilled /></el-icon>
+        <span>提示：点击节点可展开/收起，拖拽可平移画布，滚轮可缩放</span>
+      </div>
     </div>
   </div>
 </template>
@@ -31,14 +84,15 @@ import {
   register,
   treeToGraphData,
 } from '@antv/g6';
+import { Search, Refresh, FullScreen, Expand, Fold, Loading, InfoFilled } from '@element-plus/icons-vue';
 
 // ============== 常量配置 ==============
 const STATUS_COLORS = {
-  success: '#60C42D',
-  error: '#F46649',
-  slow: '#DB9D0D',
-  normal: '#1783FF',
-  disabled: '#A7A7A7',
+  success: '#52c41a',
+  error: '#ff4d4f',
+  slow: '#faad14',
+  normal: '#1890ff',
+  disabled: '#d9d9d9',
 };
 const STATUS_TEXT = {
   success: '正常',
@@ -47,14 +101,17 @@ const STATUS_TEXT = {
   normal: '正常',
   disabled: '禁用',
 };
-const GREY_COLOR = '#CED4D9';
-const NODE_SIZE = [220, 60];
-const LAYOUT_INDENT = 280;
+const GREY_COLOR = '#e8e8e8';
+const NODE_SIZE = [240, 65];
+const LAYOUT_INDENT = 300;
 
 // ============== 响应式数据 ==============
 const searchQuery = ref('');
+const statusFilter = ref('');
 const containerRef = ref(null);
-const graphInstance = shallowRef(null);  // 使用 shallowRef 避免深度响应
+const graphInstance = shallowRef(null);
+const loading = ref(false);
+const hasData = ref(true);
 
 // ============== 模拟数据 ==============
 const mockTraceData = {
@@ -195,8 +252,10 @@ const initGraph = (data) => {
   // 确保节点已注册
   registerTraceNode();
 
-  const width = container.clientWidth || 800;
-  const height = container.clientHeight || 600;
+  // 获取容器实际尺寸
+  const rect = container.getBoundingClientRect();
+  const width = rect.width || 800;
+  const height = rect.height || 500;
   const rootDuration = data.duration || 1;
 
   const graph = new Graph({
@@ -204,7 +263,7 @@ const initGraph = (data) => {
     width,
     height,
     autoFit: 'view',
-    padding: [20, 50, 20, 50],
+    padding: [60, 100, 60, 100],
     data: treeToGraphData(data, {
       getNodeData: (datum, depth) => ({
         ...datum,
@@ -214,11 +273,11 @@ const initGraph = (data) => {
     }),
     node: {
       type: 'trace-span-node',
-      style: { size: NODE_SIZE, ports: [{ placement: 'left' }, { placement: 'right' }], radius: 6 },
+      style: { size: NODE_SIZE, ports: [{ placement: 'left' }, { placement: 'right' }], radius: 8 },
     },
     edge: {
       type: 'cubic-horizontal',
-      style: { stroke: GREY_COLOR },
+      style: { stroke: GREY_COLOR, lineWidth: 2 },
     },
     layout: {
       type: 'indented',
@@ -228,13 +287,13 @@ const initGraph = (data) => {
       getHeight: () => NODE_SIZE[1],
     },
     behaviors: [
-      'zoom-canvas', 
+      { type: 'zoom-canvas', sensitivity: 0.5 }, 
       'drag-canvas',
-      {
-        type: 'hover-activate',
-        degree: 1,
-      },
+      { type: 'hover-activate', degree: 1 },
     ],
+    animation: {
+      duration: 300,
+    },
   });
 
   // 添加 tooltip 显示
@@ -264,7 +323,7 @@ const initGraph = (data) => {
   });
 
   graph.once(GraphEvent.AFTER_RENDER, () => {
-    graph.fitView({ padding: 20 });
+    graph.fitView({ padding: 60 });
   });
 
   graph.render();
@@ -277,9 +336,80 @@ const handleResize = debounce(() => {
   const container = containerRef.value;
   if (!graph || !container) return;
   
-  graph.setSize(container.clientWidth, container.clientHeight);
-  graph.fitView({ padding: 20 });
+  const rect = container.getBoundingClientRect();
+  graph.setSize(rect.width, rect.height);
+  graph.fitView({ padding: 60 });
 }, 200);
+
+// 适应画布
+const handleFitView = () => {
+  const graph = graphInstance.value;
+  if (graph) {
+    graph.fitView({ padding: 60 });
+  }
+};
+
+// 展开全部 - 使用批量操作
+const handleExpandAll = () => {
+  const graph = graphInstance.value;
+  if (!graph) return;
+  
+  try {
+    // 获取所有节点数据
+    const allNodes = graph.getNodeData();
+    const collapsedIds = [];
+    
+    // 找出所有收起的节点
+    allNodes.forEach(node => {
+      if (node.style?.collapsed) {
+        collapsedIds.push(node.id);
+      }
+    });
+    
+    // 批量展开
+    if (collapsedIds.length > 0) {
+      graph.expandElement(collapsedIds, true);
+      setTimeout(() => graph.fitView({ padding: 60 }), 350);
+    }
+  } catch (e) {
+    console.error('展开失败:', e);
+  }
+};
+
+// 收起全部 - 只收起根节点的直接子节点
+const handleCollapseAll = () => {
+  const graph = graphInstance.value;
+  if (!graph) return;
+  
+  try {
+    // 获取所有节点数据
+    const allNodes = graph.getNodeData();
+    const expandedIds = [];
+    
+    // 找出所有展开的且有子节点的节点
+    allNodes.forEach(node => {
+      const children = graph.getChildrenData(node.id);
+      if (children && children.length > 0 && !node.style?.collapsed) {
+        expandedIds.push(node.id);
+      }
+    });
+    
+    // 批量收起
+    if (expandedIds.length > 0) {
+      graph.collapseElement(expandedIds, true);
+      setTimeout(() => graph.fitView({ padding: 60 }), 350);
+    }
+  } catch (e) {
+    console.error('收起失败:', e);
+  }
+};
+
+// 重置
+const handleReset = () => {
+  searchQuery.value = '';
+  statusFilter.value = '';
+  fetchTraces();
+};
 
 // ============== Tooltip 管理 ==============
 let tooltipEl = null;
@@ -371,16 +501,21 @@ const hideTooltip = () => {
 
 // ============== 事件处理 ==============
 const fetchTraces = async () => {
-  console.log('搜索条件:', searchQuery.value);
-  // TODO: const res = await request.get('/trace/search', { query: searchQuery.value });
+  console.log('搜索条件:', searchQuery.value, statusFilter.value);
+  loading.value = true;
+  
+  // 模拟网络延迟
+  await new Promise(resolve => setTimeout(resolve, 500));
   
   if (graphInstance.value) {
     graphInstance.value.destroy();
     graphInstance.value = null;
   }
-  // 延迟初始化确保容器尺寸正确
+  
   await nextTick();
   initGraph(mockTraceData);
+  loading.value = false;
+  hasData.value = true;
 };
 
 // iconfont 加载（防止重复加载）
@@ -417,40 +552,128 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .trace-view {
-  padding: 15px;
-  background-color: #f9fafb;
-  height: 100%;
+  height: calc(100vh - 140px);
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
+  gap: 16px;
+  background-color: #f5f7fa;
 }
 
 .search-bar {
-  flex-shrink: 0;
-  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+
+.search-input {
+  width: 280px;
+}
+
+.status-select {
+  width: 120px;
+}
+
+.toolbar-right {
+  margin-left: auto;
 }
 
 .trace-card-wrapper {
   flex: 1;
-  min-height: 0;
+  min-height: 500px;
   overflow: hidden;
 }
 
 .trace-card {
   height: 100%;
-  display: flex;
-  flex-direction: column;
+  border-radius: 8px;
+  position: relative;
 }
 
 .trace-card :deep(.el-card__body) {
-  flex: 1;
-  padding: 10px;
-  min-height: 0;
+  height: 100%;
+  padding: 0;
   overflow: hidden;
 }
 
 .trace-container {
   width: 100%;
   height: 100%;
+  min-height: 500px;
+  background: #fafbfc;
+}
+
+.loading-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.9);
+  gap: 12px;
+  color: #409eff;
+  font-size: 14px;
+}
+
+.loading-icon {
+  font-size: 32px;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.legend-bar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 20px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  font-size: 13px;
+  color: #606266;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.legend-dot.success {
+  background-color: #52c41a;
+}
+
+.legend-dot.slow {
+  background-color: #faad14;
+}
+
+.legend-dot.error {
+  background-color: #ff4d4f;
+}
+
+.legend-info {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #909399;
+  font-size: 12px;
 }
 </style>

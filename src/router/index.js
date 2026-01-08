@@ -1,92 +1,99 @@
 // router/index.js
 import {createRouter, createWebHistory} from 'vue-router';
+import { ElMessage } from 'element-plus';
 
 // 导入页面组件
 import Home from '../views/Home.vue';
 import About from '../views/About.vue';
 import Knowledge from '../views/knowledge/Index.vue'; // 旧的，可以保留或删除
+import Login from '../views/login/Login.vue';
 
 
 // 定义路由规则
 const routes = [
     {
+        path: '/login',
+        name: 'Login',
+        component: Login,
+        meta: { title: '登录', hidden: true, requiresAuth: false }
+    },
+    {
         path: '/',
         name: 'Home',
         component: Home,
-        meta: {title: '首页', hidden: false}
+        meta: { title: '首页', hidden: false, requiresAuth: true }
     },
     {
-        path: '/readme',
-        name: 'Readme',
-        component: () => import('../views/AboutMe.vue'),
-        meta: {title: '我的', hidden: true}
+        path: '/knowledgeBase',
+        name: 'KnowledgeBase',
+        component: Knowledge,
+        meta: { title: '知识社区', hidden: false, requiresAuth: true }
     },
-    {
-        path: '/manager',
-        name: 'Manager',
-        component: () => import('../views/ModuleLayout.vue'),
-        meta: {title: '应用监测', hidden: false},
-        redirect: '/manager/trace',
-        children: [
-            {
-                path: 'trace',
-                name: 'Trace',
-                component: () => import('../views/monitor/TraceView.vue'),
-                meta: {title: '服务追踪'}
-            },
-            {
-                path: 'metrics',
-                name: 'Metrics',
-                component: () => import('../views/monitor/BaseResource.vue'),
-                meta: {title: '基础资源监控'}
-            }
-        ]
-    },
-    // --- 新增的知识管理路由 ---
     {
         path: '/knowledge',
         name: 'Knowledge',
         component: () => import('../views/ModuleLayout.vue'),
-        meta: {title: '知识管理', hidden: false, icon: 'Document'}, // 假设你用 Element Plus 的图标
+        meta: { title: '知识管理', hidden: false, icon: 'Files', requiresAuth: true },
         redirect: '/knowledge/overview',
         children: [
             {
                 path: 'overview',
                 name: 'KnowledgeOverview',
                 component: () => import('../views/knowledge/Overview.vue'),
-                meta: {title: '概览', icon: 'Odometer'}
+                meta: { title: '概览', icon: 'DataAnalysis' }
             },
             {
                 path: 'manage',
                 name: 'KnowledgeManage',
                 component: () => import('../views/knowledge/Manage.vue'),
-                meta: {title: '知识管理', icon: 'Files'}
+                meta: { title: '知识管理', icon: 'EditPen' }
             },
             {
                 path: 'category',
                 name: 'KnowledgeCategory',
                 component: () => import('../views/knowledge/Category.vue'),
-                meta: {title: '分类管理', icon: 'Grid'}
+                meta: { title: '分类管理', icon: 'Grid' }
             }
         ]
     },
     {
-        path: '/knowledgeBase', // 你原来的路径，可以考虑删除或重定向
-        name: 'KnowledgeBase',
-        component: Knowledge,
-        meta: {title: '知识库', hidden: true}
+        path: '/manager',
+        name: 'Manager',
+        component: () => import('../views/ModuleLayout.vue'),
+        meta: { title: '应用监测', hidden: false, icon: 'Monitor', requiresAuth: true },
+        redirect: '/manager/trace',
+        children: [
+            {
+                path: 'trace',
+                name: 'Trace',
+                component: () => import('../views/monitor/TraceView.vue'),
+                meta: { title: '服务追踪', icon: 'TrendCharts' }
+            },
+            {
+                path: 'metrics',
+                name: 'Metrics',
+                component: () => import('../views/monitor/BaseResource.vue'),
+                meta: { title: '基础资源', icon: 'DataBoard' }
+            }
+        ]
     },
     {
         path: '/about',
         name: 'About',
         component: About,
-        meta: {title: '关于', hidden: true}
+        meta: { title: '关于', hidden: false, icon: 'OfficeBuilding', requiresAuth: true }
+    },
+    {
+        path: '/readme',
+        name: 'Readme',
+        component: () => import('../views/AboutMe.vue'),
+        meta: { title: '我的', hidden: true, requiresAuth: true }
     },
     {
         path: '/:pathMatch(.*)*',
         name: 'NotFound',
-        component: () => import('../views/common/NotFound.vue'), // ✅ 添加组件
-        meta: {hidden: true} // 隐藏此路由
+        component: () => import('../views/common/NotFound.vue'),
+        meta: { hidden: true }
     }
 ];
 
@@ -94,6 +101,38 @@ const routes = [
 const router = createRouter({
     history: createWebHistory(),
     routes,
+});
+
+// 路由守卫 - 登录验证
+router.beforeEach((to, from, next) => {
+    // 设置页面标题
+    document.title = to.meta.title ? `${to.meta.title} - 知识管理系统` : '知识管理系统';
+    
+    // 获取 token
+    const token = localStorage.getItem('token');
+    
+    // 如果路由需要认证
+    if (to.meta.requiresAuth !== false) {
+        if (!token) {
+            // 未登录，重定向到登录页
+            ElMessage.warning('请先登录');
+            next({
+                path: '/login',
+                query: { redirect: to.fullPath } // 保存用户想要访问的页面
+            });
+        } else {
+            // 已登录，允许访问
+            next();
+        }
+    } else {
+        // 不需要认证的页面
+        if (to.path === '/login' && token) {
+            // 已登录用户访问登录页，重定向到首页
+            next('/');
+        } else {
+            next();
+        }
+    }
 });
 
 export default router;
