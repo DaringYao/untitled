@@ -117,27 +117,10 @@ import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Document, DataAnalysis, Avatar } from '@element-plus/icons-vue'
+import { login } from '@/api/auth'
 
 const router = useRouter()
 const formRef = ref(null)
-
-// 模拟用户数据
-const mockUsers = [
-  {
-    username: 'admin',
-    password: 'admin123',
-    role: 'admin',
-    name: '管理员',
-    avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'
-  },
-  {
-    username: 'user',
-    password: 'user123',
-    role: 'user',
-    name: '普通用户',
-    avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
-  }
-]
 
 // 表单数据
 const loginForm = reactive({
@@ -169,49 +152,44 @@ const handleLogin = async () => {
     
     loading.value = true
     
-    // 模拟网络延迟
-    setTimeout(() => {
-      // 验证用户
-      const user = mockUsers.find(
-        u => u.username === loginForm.username && u.password === loginForm.password
-      )
+    try {
+      // 调用真实的登录 API
+      const response = await login({
+        username: loginForm.username,
+        password: loginForm.password
+      })
       
-      if (user) {
-        // 登录成功
-        ElMessage.success(`欢迎回来，${user.name}！`)
-        
-        // 存储用户信息到 localStorage
-        const userInfo = {
-          username: user.username,
-          name: user.name,
-          role: user.role,
-          avatar: user.avatar,
-          token: 'mock-token-' + Date.now()
-        }
-        localStorage.setItem('userInfo', JSON.stringify(userInfo))
-        localStorage.setItem('token', userInfo.token)
-        
-        // 如果选择了记住密码
-        if (rememberMe.value) {
-          localStorage.setItem('rememberMe', 'true')
-          localStorage.setItem('savedUsername', loginForm.username)
-        } else {
-          localStorage.removeItem('rememberMe')
-          localStorage.removeItem('savedUsername')
-        }
-        
-        loading.value = false
-        
-        // 跳转到首页
-        setTimeout(() => {
-          router.push('/')
-        }, 500)
-      } else {
-        // 登录失败
-        loading.value = false
-        ElMessage.error('用户名或密码错误！')
+      // 登录成功
+      ElMessage.success(response.message || '登录成功！')
+      
+      // 存储用户信息到 localStorage
+      const userInfo = {
+        username: response.username,
+        token: response.token
       }
-    }, 1000)
+      localStorage.setItem('userInfo', JSON.stringify(userInfo))
+      localStorage.setItem('token', response.token)
+      
+      // 如果选择了记住密码
+      if (rememberMe.value) {
+        localStorage.setItem('rememberMe', 'true')
+        localStorage.setItem('savedUsername', loginForm.username)
+      } else {
+        localStorage.removeItem('rememberMe')
+        localStorage.removeItem('savedUsername')
+      }
+      
+      loading.value = false
+      
+      // 跳转到首页
+      setTimeout(() => {
+        router.push('/')
+      }, 500)
+    } catch (error) {
+      loading.value = false
+      console.error('登录失败:', error)
+      ElMessage.error(error.response?.data?.message || '登录失败，请检查用户名和密码')
+    }
   })
 }
 

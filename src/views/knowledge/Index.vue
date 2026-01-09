@@ -54,10 +54,10 @@
             </el-tag>
           </div>
 
-          <!-- 问题卡片列表 -->
+          <!-- 文章卡片列表 -->
           <el-card
               v-for="(item, index) in filteredFeeds"
-              :key="index"
+              :key="item.id"
               class="feed-card"
               shadow="hover"
           >
@@ -73,13 +73,26 @@
             </div>
             
             <div class="feed-content">
-              <!-- 问题标题 -->
-              <h3 class="question-title" @click="viewDetail(item)">{{ item.question }}</h3>
-              <!-- 回答摘要 -->
-              <div class="answer-summary">
-                <span :class="['answer-text', { expanded: showFull[index] }]">
-                  {{ item.answer }}
+              <!-- 文章标题 -->
+              <h3 class="article-title" @click="viewDetail(item)">{{ item.title }}</h3>
+              <!-- 文章摘要 -->
+              <div class="article-summary">
+                <span :class="['summary-text', { expanded: showFull[index] }]">
+                  {{ item.summary }}
                 </span>
+              </div>
+              <!-- 标签 -->
+              <div class="article-tags" v-if="item.tags && item.tags.length > 0">
+                <el-tag
+                  v-for="tag in item.tags"
+                  :key="tag"
+                  size="small"
+                  type="info"
+                  effect="plain"
+                  class="article-tag"
+                >
+                  # {{ tag }}
+                </el-tag>
               </div>
               <!-- 操作按钮区 -->
               <div class="action-bar">
@@ -110,17 +123,9 @@
                   </el-button>
                 </div>
                 <div class="action-right">
-                  <!-- 阅读更多/收起按钮 -->
-                  <el-button
-                      v-if="item.answer.length > 100"
-                      type="primary"
-                      text
-                      size="small"
-                      @click="toggleContent(index)"
-                  >
-                    {{ showFull[index] ? '收起' : '阅读全文' }}
-                    <el-icon><component :is="showFull[index] ? ArrowUp : ArrowDown" /></el-icon>
-                  </el-button>
+                  <el-tag size="small" type="info" v-if="item.views">
+                    <el-icon><View /></el-icon> {{ item.views }}
+                  </el-tag>
                 </div>
               </div>
             </div>
@@ -143,18 +148,24 @@
             </div>
             <el-divider />
             <div class="user-stats">
-              <div class="stat-item">
-                <div class="stat-value">0</div>
+              <div class="stat-item" @click="showFollowingDialog">
+                <div class="stat-value">{{ userStats.following }}</div>
                 <div class="stat-label">关注</div>
               </div>
-              <div class="stat-item">
-                <div class="stat-value">0</div>
+              <div class="stat-item" @click="showFollowersDialog">
+                <div class="stat-value">{{ userStats.followers }}</div>
                 <div class="stat-label">粉丝</div>
               </div>
-              <div class="stat-item">
-                <div class="stat-value">0</div>
+              <div class="stat-item" @click="showLikesDialog">
+                <div class="stat-value">{{ userStats.totalLikes }}</div>
                 <div class="stat-label">获赞</div>
               </div>
+            </div>
+            <el-divider />
+            <div class="user-actions">
+              <el-button type="primary" :icon="Edit" @click="createArticle" style="width: 100%;">
+                发布文章
+              </el-button>
             </div>
           </el-card>
 
@@ -207,11 +218,19 @@
             </template>
             <div class="recommend-list">
               <div v-for="rec in recommends" :key="rec.id" class="recommend-item">
+                <el-avatar :size="40" :src="rec.avatar" />
                 <div class="recommend-info">
                   <div class="recommend-name">{{ rec.name }}</div>
                   <div class="recommend-desc">{{ rec.desc }}</div>
                 </div>
-                <el-button type="primary" size="small" plain @click="followUser(rec)">关注</el-button>
+                <el-button 
+                  :type="rec.isFollowing ? 'info' : 'primary'" 
+                  size="small" 
+                  :plain="!rec.isFollowing"
+                  @click="toggleFollowUser(rec)"
+                >
+                  {{ rec.isFollowing ? '已关注' : '关注' }}
+                </el-button>
               </div>
             </div>
           </el-card>
@@ -265,11 +284,76 @@
         </div>
       </div>
     </el-dialog>
+
+    <!-- 关注列表对话框 -->
+    <el-dialog
+        v-model="followingDialogVisible"
+        title="我的关注"
+        width="600px"
+    >
+      <div class="follow-list">
+        <div v-for="user in followingList" :key="user.id" class="follow-item">
+          <el-avatar :size="50" :src="user.avatar" />
+          <div class="follow-info">
+            <div class="follow-name">{{ user.name }}</div>
+            <div class="follow-desc">{{ user.desc }}</div>
+          </div>
+          <el-button type="info" size="small" @click="unfollowUser(user)">取消关注</el-button>
+        </div>
+        <el-empty v-if="followingList.length === 0" description="还没有关注任何人" />
+      </div>
+    </el-dialog>
+
+    <!-- 粉丝列表对话框 -->
+    <el-dialog
+        v-model="followersDialogVisible"
+        title="我的粉丝"
+        width="600px"
+    >
+      <div class="follow-list">
+        <div v-for="user in followersList" :key="user.id" class="follow-item">
+          <el-avatar :size="50" :src="user.avatar" />
+          <div class="follow-info">
+            <div class="follow-name">{{ user.name }}</div>
+            <div class="follow-desc">{{ user.desc }}</div>
+          </div>
+          <el-button 
+            :type="user.isFollowing ? 'info' : 'primary'" 
+            size="small" 
+            @click="toggleFollowUser(user)"
+          >
+            {{ user.isFollowing ? '已关注' : '关注' }}
+          </el-button>
+        </div>
+        <el-empty v-if="followersList.length === 0" description="还没有粉丝" />
+      </div>
+    </el-dialog>
+
+    <!-- 获赞记录对话框 -->
+    <el-dialog
+        v-model="likesDialogVisible"
+        title="获赞记录"
+        width="700px"
+    >
+      <el-table :data="likeRecords" style="width: 100%">
+        <el-table-column label="文章" min-width="200">
+          <template #default="{ row }">
+            <div class="article-link" @click="viewDetail(row.article)">
+              {{ row.article.title }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="likeCount" label="点赞数" width="100" align="center" />
+        <el-table-column prop="time" label="最近点赞时间" width="180" />
+      </el-table>
+      <el-empty v-if="likeRecords.length === 0" description="还没有获赞记录" />
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { 
   ArrowDown, 
@@ -283,8 +367,12 @@ import {
   Share,
   Discount,
   Postcard,
-  User
+  User,
+  View
 } from '@element-plus/icons-vue';
+import { getArticlePage, getCategoryList, toggleLikeArticle, toggleCollectArticle } from '@/api/knowledge';
+
+const router = useRouter();
 
 // 活跃菜单项
 const active = ref('recommend');
@@ -293,74 +381,124 @@ const search = ref('');
 // 选中的标签
 const selectedTag = ref('all');
 
-// 筛选标签
+// 筛选标签（与知识管理保持一致）
 const filterTags = ref([
   { label: '全部', value: 'all' },
-  { label: '技术', value: 'tech' },
-  { label: '生活', value: 'life' },
-  { label: '职场', value: 'work' },
-  { label: '学习', value: 'study' },
+  { label: '前端开发', value: 'frontend' },
+  { label: '后端开发', value: 'backend' },
+  { label: '数据库', value: 'database' },
+  { label: 'DevOps', value: 'devops' },
+  { label: '工具效率', value: 'tools' },
+  { label: '架构设计', value: 'architecture' },
+  { label: 'AI/ML', value: 'ai' },
+  { label: '其他', value: 'other' },
 ]);
 
 // 热门标签
 const hotTags = ref([
-  'Vue3', 'React', 'JavaScript', 'Python', '算法',
-  '面试', '职场', '成长', '效率', '工具'
+  'Vue.js', 'React', 'JavaScript', 'TypeScript', 'Node.js',
+  'Python', 'Docker', 'Kubernetes', 'MySQL', 'Redis'
 ]);
 
-// 模拟的问题数据
+// 文章数据（与知识管理保持一致）
 const feeds = ref([
   {
-    question: '以前在内蒙古买个小物件都得凑运费，现在在拼多多西部包邮后大家生活成本降了多少？',
-    author: '吴相',
-    authorAvatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
-    postTime: '2小时前',
-    isHot: false,
-    answer: '前两天正好和我朋友聊到这个话题，还蛮有感触的。朋友老家在青海某县城，前些年网购确体算过能省多少，但确实方便好和我朋友聊到这个话题，还蛮有感触的。朋友老家在青海某县城，前些年网购确体算过能省多少，但确实方便好和我朋友聊到这个话题，还蛮有感触的。朋友老家在青海某县城，前些年网购确体算过能省多少，但确实方便了很多，以前网购频率1月大概只有3。',
-    likes: 12,
-    comments: 3,
-    isLiked: false,
-    isFavorited: false,
-    isCollected: false,
-    commentList: [
-      { author: '用户A', content: '确实方便了很多，以前买东西真的很麻烦。', time: '2023-10-26 10:00', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' },
-      { author: '用户B', content: '运费险也省了不少钱。', time: '2023-10-26 11:15', avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png' },
-      { author: '用户C', content: '同感，生活品质提升了不少。', time: '2023-10-26 14:30', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' }
-    ]
-  },
-  {
-    question: '有什么巨爽无比的爽文？',
-    author: '温茶再折花',
+    id: 1,
+    title: 'Vue 3 Composition API 完全指南',
+    category: 'frontend',
+    author: '张三',
     authorAvatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-    postTime: '5小时前',
+    postTime: '2小时前',
+    summary: 'Vue 3 Composition API 是 Vue 3 中最重要的新特性，它提供了一种更灵活的组织组件逻辑的方式。通过 Composition API，我们可以更好地复用代码、组织逻辑，并且获得更好的 TypeScript 支持。本文将深入讲解 Composition API 的核心概念和最佳实践。',
+    content: '# Vue 3 Composition API 完全指南\n\n## 简介\n\nComposition API 是 Vue 3 中最重要的新特性...',
+    views: 1520,
+    likes: 89,
+    comments: 12,
     isHot: true,
-    answer: '有一次我去山里旅行，结果手机没信号，导航坏掉了，差点迷路。天黑的时候，突然看到远处有一盏灯，跑过去才发现是一间小木屋，屋里坐着一位大爷，给了我一碗面条，还递了一只手电筒。后来我才知道，那大爷年轻时竟然是数学竞赛冠军，靠着解题走遍全国……更夸张的是，他还随手掏出一本厚厚的手稿，说是几十年研究的成果。听完我整个人都震惊了：原来"爽文"不是虚构的，有些现实比小说还离谱！哈哈哈～',
-    likes: 472,
-    comments: 20,
     isLiked: false,
-    isFavorited: false,
     isCollected: false,
+    tags: ['Vue.js', 'JavaScript'],
     commentList: [
-      { author: '小说迷', content: '这个故事太赞了！', time: '2023-10-25 09:00', avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png' },
-      { author: '生活家', content: '哈哈，现实总是比小说精彩。', time: '2023-10-25 12:45', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' }
+      { author: '用户A', content: '写得非常详细，学习了！', time: '2023-10-26 10:00', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' },
+      { author: '用户B', content: 'Composition API 确实很强大', time: '2023-10-26 11:15', avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png' }
     ]
   },
   {
-    question: '为什么黑龙江人不愿意在黑龙江？',
-    author: 'go up',
+    id: 2,
+    title: 'React Hooks 最佳实践',
+    category: 'frontend',
+    author: '李四',
     authorAvatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
-    postTime: '1天前',
+    postTime: '5小时前',
+    summary: 'React Hooks 是 React 16.8 引入的新特性，它让你在不编写 class 的情况下使用 state 和其他 React 特性。本文总结了 Hooks 的最佳实践，包括 useState、useEffect、useContext 等常用 Hooks 的使用技巧。',
+    content: '# React Hooks 最佳实践\n\n## useState\n\n```jsx\nconst [count, setCount] = useState(0);\n```',
+    views: 2340,
+    likes: 156,
+    comments: 20,
     isHot: true,
-    answer: '有个朋友吐槽过，说冬天冷到什么程度呢？就是出门倒一盆热水，半空中直接结成冰渣子。后来她毕业以后去了南方，夏天热得受不了，但她说再也不想回到零下三十度的早晨了。其实很多人走出去也不是讨厌家乡，而是觉得机会更集中在大城市。她还说，有时候梦见大雪封门，醒来发现自己还在广州，笑得一身汗。于是她总结：\'留在家乡是怀念，出去闯荡是选择。\'挺有意思的一句话。',
-    likes: 104,
-    comments: 181,
     isLiked: false,
-    isFavorited: false,
     isCollected: false,
+    tags: ['React', 'JavaScript'],
     commentList: [
-      { author: '东北人', content: '说得太对了，冬天确实不好过。', time: '2023-10-24 15:20', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' },
-      { author: '追梦人', content: '机会确实很重要。', time: '2023-10-24 18:10', avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png' }
+      { author: '小明', content: 'Hooks 真的改变了开发方式', time: '2023-10-25 09:00', avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png' },
+      { author: '小红', content: '感谢分享，很实用！', time: '2023-10-25 12:45', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' }
     ]
+  },
+  {
+    id: 3,
+    title: 'Docker 容器化部署最佳实践',
+    category: 'devops',
+    author: '王五',
+    authorAvatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+    postTime: '1天前',
+    summary: 'Docker 是现代应用开发和部署的重要工具。通过容器化，我们可以确保应用在不同环境中的一致性。本文分享 Docker 在实际项目中的最佳实践，包括 Dockerfile 编写、镜像优化、多阶段构建等。',
+    content: '# Docker 容器化部署最佳实践\n\n## 什么是 Docker\n\nDocker 是一个开源的应用容器引擎...',
+    views: 1423,
+    likes: 78,
+    comments: 15,
+    isHot: false,
+    isLiked: false,
+    isCollected: false,
+    tags: ['Docker', 'DevOps'],
+    commentList: [
+      { author: '东北人', content: 'Docker 确实很方便', time: '2023-10-24 15:20', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' }
+    ]
+  },
+  {
+    id: 4,
+    title: 'Redis 高性能缓存策略详解',
+    category: 'database',
+    author: '赵六',
+    authorAvatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
+    postTime: '2天前',
+    summary: 'Redis 是一个高性能的键值存储数据库，广泛用于缓存、消息队列、分布式锁等场景。本文深入讲解 Redis 的缓存策略，包括缓存雪崩、穿透、击穿等常见问题的解决方案。',
+    content: '# Redis 高性能缓存策略详解\n\n## Redis 简介\n\nRedis 是一个开源的内存数据结构存储...',
+    views: 1345,
+    likes: 65,
+    comments: 8,
+    isHot: false,
+    isLiked: false,
+    isCollected: false,
+    tags: ['Redis', 'Database'],
+    commentList: []
+  },
+  {
+    id: 5,
+    title: 'TypeScript 类型系统最佳实践',
+    category: 'frontend',
+    author: '钱七',
+    authorAvatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+    postTime: '3天前',
+    summary: 'TypeScript 为 JavaScript 添加了静态类型系统，大大提高了代码的可维护性和开发效率。本文分享 TypeScript 类型系统的最佳实践，包括泛型、类型守卫、工具类型等高级特性的使用。',
+    content: '# TypeScript 类型系统最佳实践\n\n## 为什么使用 TypeScript\n\nTypeScript 是 JavaScript 的超集...',
+    views: 1120,
+    likes: 52,
+    comments: 6,
+    isHot: false,
+    isLiked: false,
+    isCollected: false,
+    tags: ['TypeScript', 'JavaScript'],
+    commentList: []
   }
 ]);
 
@@ -368,13 +506,19 @@ const feeds = ref([
 const filteredFeeds = computed(() => {
   let result = feeds.value;
   
+  // 根据分类筛选
+  if (selectedTag.value && selectedTag.value !== 'all') {
+    result = result.filter(item => item.category === selectedTag.value);
+  }
+  
   // 根据搜索关键词过滤
   if (search.value) {
     const keyword = search.value.toLowerCase();
     result = result.filter(item => 
-      item.question.toLowerCase().includes(keyword) ||
-      item.answer.toLowerCase().includes(keyword) ||
-      item.author.toLowerCase().includes(keyword)
+      item.title.toLowerCase().includes(keyword) ||
+      item.summary.toLowerCase().includes(keyword) ||
+      item.author.toLowerCase().includes(keyword) ||
+      item.tags?.some(tag => tag.toLowerCase().includes(keyword))
     );
   }
   
@@ -415,12 +559,12 @@ const searchByTag = (tag) => {
 
 // 创建文章
 const createArticle = () => {
-  ElMessage.success('跳转到文章编辑页面');
+  router.push('/knowledge/edit/new');
 };
 
 // 查看详情
 const viewDetail = (item) => {
-  ElMessage.info(`查看: ${item.question}`);
+  router.push(`/knowledge/edit/${item.id}`);
 };
 
 // 分享文章
@@ -436,6 +580,49 @@ const joinCircle = (circle) => {
 // 关注用户
 const followUser = (user) => {
   ElMessage.success(`已关注: ${user.name}`);
+};
+
+// 切换关注状态
+const toggleFollowUser = (user) => {
+  user.isFollowing = !user.isFollowing;
+  if (user.isFollowing) {
+    userStats.value.following++;
+    ElMessage.success(`已关注: ${user.name}`);
+  } else {
+    userStats.value.following--;
+    ElMessage.info(`已取消关注: ${user.name}`);
+  }
+};
+
+// 取消关注
+const unfollowUser = (user) => {
+  ElMessageBox.confirm(`确定要取消关注 "${user.name}" 吗？`, '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    const index = followingList.value.findIndex(u => u.id === user.id);
+    if (index > -1) {
+      followingList.value.splice(index, 1);
+      userStats.value.following--;
+      ElMessage.success('已取消关注');
+    }
+  }).catch(() => {});
+};
+
+// 显示关注列表
+const showFollowingDialog = () => {
+  followingDialogVisible.value = true;
+};
+
+// 显示粉丝列表
+const showFollowersDialog = () => {
+  followersDialogVisible.value = true;
+};
+
+// 显示获赞记录
+const showLikesDialog = () => {
+  likesDialogVisible.value = true;
 };
 
 // 点赞功能
@@ -469,9 +656,27 @@ const circles = ref([
   { id: 3, name: '知行合一共进圈', desc: '3万成员 · 3千动态' },
 ]);
 const recommends = ref([
-  { id: 1, name: '米花', desc: '知乎答主 · 热门话题' },
-  { id: 2, name: '灯灯', desc: '职场博主 · 干货分享' },
-  { id: 3, name: '小白学AI', desc: 'AI 学习者 · 技术博文' },
+  { 
+    id: 1, 
+    name: '米花', 
+    desc: 'Vue.js 技术分享 · 粉丝 2.3k',
+    avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
+    isFollowing: false
+  },
+  { 
+    id: 2, 
+    name: '灯灯', 
+    desc: '前端开发 · 粉丝 1.8k',
+    avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+    isFollowing: false
+  },
+  { 
+    id: 3, 
+    name: '小白学AI', 
+    desc: 'AI 学习者 · 粉丝 980',
+    avatar: 'https://cube.elemecdn.com/9/c2/f0651cf792da9b4e3c7dbc34de485dpng.png',
+    isFollowing: true
+  },
 ]);
 
 // 评论对话框状态
@@ -482,6 +687,80 @@ const currentComments = ref([]);
 const newComment = ref('');
 // 当前查看评论的问题索引
 const currentFeedIndex = ref(-1);
+
+// 用户统计数据
+const userStats = ref({
+  following: 12,
+  followers: 56,
+  totalLikes: 328
+});
+
+// 对话框状态
+const followingDialogVisible = ref(false);
+const followersDialogVisible = ref(false);
+const likesDialogVisible = ref(false);
+
+// 关注列表
+const followingList = ref([
+  {
+    id: 1,
+    name: '小白学AI',
+    desc: 'AI 学习者 · 文章 89',
+    avatar: 'https://cube.elemecdn.com/9/c2/f0651cf792da9b4e3c7dbc34de485dpng.png'
+  },
+  {
+    id: 2,
+    name: '前端小达',
+    desc: '前端开发 · 文章 156',
+    avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
+  }
+]);
+
+// 粉丝列表
+const followersList = ref([
+  {
+    id: 10,
+    name: '小明',
+    desc: '后端开发 · 文章 23',
+    avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+    isFollowing: true
+  },
+  {
+    id: 11,
+    name: '小红',
+    desc: 'UI 设计师 · 文章 45',
+    avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
+    isFollowing: false
+  }
+]);
+
+// 获赞记录
+const likeRecords = ref([
+  {
+    article: {
+      id: 1,
+      title: 'Vue 3 Composition API 完全指南'
+    },
+    likeCount: 89,
+    time: '2023-10-26 14:30'
+  },
+  {
+    article: {
+      id: 2,
+      title: 'React Hooks 最佳实践'
+    },
+    likeCount: 156,
+    time: '2023-10-25 10:20'
+  },
+  {
+    article: {
+      id: 3,
+      title: 'Docker 容器化部署最佳实践'
+    },
+    likeCount: 78,
+    time: '2023-10-24 16:45'
+  }
+]);
 
 // 打开评论对话框
 const openCommentDialog = (index) => {
@@ -523,6 +802,73 @@ const submitComment = () => {
     ElMessage.success('评论发表成功');
   }
 };
+
+// 加载文章数据
+const loadArticles = async () => {
+  try {
+    const res = await getArticlePage({ current: 1, size: 20 });
+    if (res && res.data && res.data.records) {
+      feeds.value = res.data.records.map(item => ({
+        id: item.id,
+        title: item.title,
+        category: item.categoryName || 'other',
+        author: item.authorName || '匿名',
+        authorAvatar: item.authorAvatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+        postTime: formatTime(item.createdTime),
+        summary: item.summary || '',
+        content: item.content || '',
+        views: item.viewCount || 0,
+        likes: item.likeCount || 0,
+        comments: item.commentCount || 0,
+        isHot: item.isTop === 1,
+        isLiked: item.isLiked || false,
+        isCollected: item.isCollected || false,
+        tags: item.tagNames || [],
+        commentList: []
+      }));
+    }
+  } catch (error) {
+    console.error('加载文章失败:', error);
+  }
+};
+
+// 加载分类数据
+const loadCategories = async () => {
+  try {
+    const res = await getCategoryList();
+    if (res && res.data) {
+      const categories = res.data.map(item => ({
+        label: item.name,
+        value: item.id.toString()
+      }));
+      filterTags.value = [{ label: '全部', value: 'all' }, ...categories];
+    }
+  } catch (error) {
+    console.error('加载分类失败:', error);
+  }
+};
+
+// 格式化时间
+const formatTime = (timeStr) => {
+  if (!timeStr) return '刚刚发布';
+  const date = new Date(timeStr);
+  const now = new Date();
+  const diff = now - date;
+  const minutes = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days = Math.floor(diff / 86400000);
+  
+  if (minutes < 60) return `${minutes}分钟前`;
+  if (hours < 24) return `${hours}小时前`;
+  if (days < 7) return `${days}天前`;
+  return date.toLocaleDateString();
+};
+
+// 页面初始化
+onMounted(async () => {
+  await loadCategories();
+  await loadArticles();
+});
 </script>
 
 <style scoped>
@@ -680,6 +1026,20 @@ const submitComment = () => {
   color: #409eff;
 }
 
+.article-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #303133;
+  margin: 0 0 12px 0;
+  cursor: pointer;
+  line-height: 1.5;
+  transition: color 0.3s;
+}
+
+.article-title:hover {
+  color: #409eff;
+}
+
 .answer-summary {
   margin-bottom: 16px;
 }
@@ -700,6 +1060,46 @@ const submitComment = () => {
 .answer-text.expanded {
   -webkit-line-clamp: unset;
   overflow: visible;
+}
+
+.article-summary {
+  margin-bottom: 12px;
+}
+
+.summary-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.8;
+  word-break: break-word;
+  color: #606266;
+  font-size: 14px;
+}
+
+.summary-text.expanded {
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+/* 文章标签 */
+.article-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.article-tag {
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.article-tag:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 /* 操作栏 */
@@ -785,6 +1185,15 @@ const submitComment = () => {
 
 .stat-item {
   text-align: center;
+  cursor: pointer;
+  transition: all 0.3s;
+  padding: 8px;
+  border-radius: 4px;
+}
+
+.stat-item:hover {
+  background: #f5f7fa;
+  transform: translateY(-2px);
 }
 
 .stat-value {
@@ -797,6 +1206,11 @@ const submitComment = () => {
 .stat-label {
   font-size: 12px;
   color: #909399;
+}
+
+/* 用户操作按钮 */
+.user-actions {
+  padding-top: 8px;
 }
 
 /* 卡片头部 */
@@ -837,7 +1251,14 @@ const submitComment = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  transition: all 0.3s;
+}
+
+.recommend-item:hover {
+  background: #f5f7fa;
 }
 
 .recommend-info {
@@ -891,6 +1312,64 @@ const submitComment = () => {
   margin: 0 !important;
   padding: 0 !important;
   vertical-align: top;
+}
+
+/* 关注/粉丝列表样式 */
+.follow-list {
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.follow-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid #f2f6fc;
+  transition: all 0.3s;
+}
+
+.follow-item:last-child {
+  border-bottom: none;
+}
+
+.follow-item:hover {
+  background: #f5f7fa;
+}
+
+.follow-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.follow-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.follow-desc {
+  font-size: 13px;
+  color: #909399;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 文章链接样式 */
+.article-link {
+  color: #409eff;
+  cursor: pointer;
+  transition: color 0.3s;
+}
+
+.article-link:hover {
+  color: #66b1ff;
+  text-decoration: underline;
 }
 </style>
 

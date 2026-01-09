@@ -39,8 +39,10 @@ export default defineConfig(({ mode }) => {
             })
         ],
         server: {
-            port: 3000,
-            host: '127.0.0.1',
+            port: 5173,
+            host: '0.0.0.0',
+            strictPort: false, // 如果端口被占用，自动尝试下一个可用端口
+            open: true, // 自动打开浏览器
             // ✅ 关键配置：解决 history 模式直接访问 404
             historyApiFallback: true
         },

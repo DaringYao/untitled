@@ -180,9 +180,10 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Document, Grid, Star, PieChart } from '@element-plus/icons-vue';
+import { getCategoryList, createCategory, updateCategory, deleteCategory as deleteCategoryApi } from '@/api/knowledge';
 
 const dialogVisible = ref(false);
 const isEdit = ref(false);
@@ -219,53 +220,7 @@ const tagTypes = [
   { label: '危险 (红色)', value: 'danger' }
 ];
 
-const categories = ref([
-  {
-    id: 1,
-    name: '技术',
-    value: 'tech',
-    type: 'primary',
-    sort: 1,
-    count: 25,
-    description: '技术相关的文章，包括编程、框架、工具等'
-  },
-  {
-    id: 2,
-    name: '生活',
-    value: 'life',
-    type: 'success',
-    sort: 2,
-    count: 12,
-    description: '生活相关的分享，包括美食、旅行、健康等'
-  },
-  {
-    id: 3,
-    name: '其他',
-    value: 'other',
-    type: 'info',
-    sort: 99,
-    count: 8,
-    description: '其他未分类的内容'
-  },
-  {
-    id: 4,
-    name: '前端',
-    value: 'frontend',
-    type: 'primary',
-    sort: 3,
-    count: 18,
-    description: '前端开发相关技术'
-  },
-  {
-    id: 5,
-    name: '后端',
-    value: 'backend',
-    type: 'warning',
-    sort: 4,
-    count: 15,
-    description: '后端开发相关技术'
-  }
-]);
+const categories = ref([]);
 
 const totalCount = computed(() => {
   return categories.value.reduce((sum, cat) => sum + cat.count, 0);
@@ -339,9 +294,15 @@ const deleteCategory = (row) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消'
   })
-    .then(() => {
-      categories.value = categories.value.filter(c => c.id !== row.id);
-      ElMessage.success('删除成功');
+    .then(async () => {
+      try {
+        await deleteCategoryApi(row.id);
+        categories.value = categories.value.filter(c => c.id !== row.id);
+        ElMessage.success('删除成功');
+      } catch (error) {
+        console.error('删除失败:', error);
+        ElMessage.error('删除失败');
+      }
     })
     .catch(() => {});
 };
@@ -349,43 +310,35 @@ const deleteCategory = (row) => {
 const submitForm = async () => {
   if (!formRef.value) return;
 
-  await formRef.value.validate((valid) => {
+  await formRef.value.validate(async (valid) => {
     if (valid) {
-      // 检查分类值是否重复
-      const exists = categories.value.some(
-        c => c.value === form.value.value && c.id !== form.value.id
-      );
-
-      if (exists) {
-        ElMessage.error('分类值已存在，请使用其他值');
-        return;
-      }
-
       submitting.value = true;
+      try {
+        const data = {
+          id: form.value.id,
+          name: form.value.name,
+          slug: form.value.value,
+          description: form.value.description,
+          sortOrder: form.value.sort,
+          status: 1
+        };
 
-      setTimeout(() => {
         if (isEdit.value) {
-          const index = categories.value.findIndex(c => c.id === form.value.id);
-          if (index !== -1) {
-            categories.value[index] = {
-              ...categories.value[index],
-              ...form.value
-            };
-          }
+          await updateCategory(data);
           ElMessage.success('编辑成功');
         } else {
-          const newId = Math.max(...categories.value.map(c => c.id), 0) + 1;
-          categories.value.push({
-            ...form.value,
-            id: newId,
-            count: 0
-          });
+          await createCategory(data);
           ElMessage.success('新增成功');
         }
-
-        submitting.value = false;
+        
         dialogVisible.value = false;
-      }, 500);
+        await loadCategories();
+      } catch (error) {
+        console.error('保存失败:', error);
+        ElMessage.error('保存失败');
+      } finally {
+        submitting.value = false;
+      }
     }
   });
 };
@@ -394,6 +347,30 @@ const handleDialogClose = () => {
   formRef.value?.resetFields();
   dialogVisible.value = false;
 };
+
+// 加载分类列表
+const loadCategories = async () => {
+  try {
+    const res = await getCategoryList();
+    if (res && res.data) {
+      categories.value = res.data.map(item => ({
+        id: item.id,
+        name: item.name,
+        value: item.slug,
+        type: 'primary',
+        sort: item.sortOrder || 0,
+        count: item.articleCount || 0,
+        description: item.description || ''
+      }));
+    }
+  } catch (error) {
+    console.error('加载分类失败:', error);
+  }
+};
+
+onMounted(() => {
+  loadCategories();
+});
 </script>
 
 <style scoped>

@@ -2,7 +2,7 @@
   <div class="knowledge-manage">
     <div class="toolbar">
       <h2>知识管理</h2>
-      <el-button type="primary" icon="Plus" @click="openAddDialog">新增知识</el-button>
+      <el-button type="primary" icon="Plus" @click="createArticle">撰写文章</el-button>
     </div>
 
     <!-- 统计卡片 -->
@@ -61,60 +61,6 @@
       </el-col>
     </el-row>
 
-    <!-- 分类统计图表 -->
-    <el-row :gutter="20" class="charts-row">
-      <el-col :span="12">
-        <el-card shadow="hover">
-          <template #header>
-            <div class="card-header">
-              <span>分类统计</span>
-            </div>
-          </template>
-          <div class="category-stats">
-            <div 
-              v-for="cat in categoryStats" 
-              :key="cat.name" 
-              class="category-item"
-            >
-              <div class="category-info">
-                <el-tag :type="cat.type" size="small">{{ cat.name }}</el-tag>
-                <span class="category-count">{{ cat.count }} 篇</span>
-              </div>
-              <el-progress 
-                :percentage="cat.percentage" 
-                :color="getProgressColor(cat.type)"
-              />
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :span="12">
-        <el-card shadow="hover">
-          <template #header>
-            <div class="card-header">
-              <span>热门知识 TOP 5</span>
-            </div>
-          </template>
-          <div class="top-list">
-            <div 
-              v-for="(item, index) in topKnowledge" 
-              :key="item.id" 
-              class="top-item"
-            >
-              <div class="rank" :class="`rank-${index + 1}`">{{ index + 1 }}</div>
-              <div class="top-info">
-                <div class="top-title">{{ item.title }}</div>
-                <div class="top-meta">
-                  <span><el-icon><View /></el-icon> {{ item.views }}</span>
-                  <span><el-icon><Star /></el-icon> {{ item.likes }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
-
     <!-- 搜索和筛选 -->
     <el-card shadow="never" style="margin-bottom: 20px;">
       <el-row :gutter="16">
@@ -158,7 +104,7 @@
       <el-table-column label="操作" width="200" fixed="right" align="center">
         <template #default="{ row }">
           <el-button type="primary" link size="small" icon="View" @click="viewKnowledge(row)">查看</el-button>
-          <el-button type="primary" link size="small" icon="Edit" @click="editKnowledge(row)">编辑</el-button>
+          <el-button type="primary" link size="small" icon="Edit" @click="editArticle(row)">编辑</el-button>
           <el-button type="danger" link size="small" icon="Delete" @click="deleteKnowledge(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -246,6 +192,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router';
 import { marked } from 'marked';
 import { Document, View, Star, TrendCharts } from '@element-plus/icons-vue';
+import { getArticlePage, getCategoryList, createArticle, updateArticle, deleteArticle } from '@/api/knowledge';
 
 const router = useRouter();
 const loading = ref(false);
@@ -294,33 +241,7 @@ const knowledgeList = ref([
     date: '2023-10-01 14:30:00',
     views: 1520,
     likes: 89,
-    content: `# Vue 3 Composition API \u5b8c\u5168\u6307\u5357
-
-## \u7b80\u4ecb
-
-Composition API \u662f Vue 3 \u7684\u65b0\u7279\u6027\uff0c\u5b83\u63d0\u4f9b\u4e86\u4e00\u79cd\u66f4\u7075\u6d3b\u7684\u65b9\u5f0f\u6765\u7ec4\u7ec7\u548c\u91cd\u7528\u7ec4\u4ef6\u903b\u8f91\u3002
-
-## \u4e3b\u8981\u7279\u6027
-
-- **\u66f4\u597d\u7684\u903b\u8f91\u590d\u7528**
-- **\u66f4\u597d\u7684 TypeScript \u652f\u6301**
-- **\u66f4\u7075\u6d3b\u7684\u7ec4\u4ef6\u7ec4\u7ec7**
-
-\`\`\`javascript
-import { ref, reactive, computed } from 'vue';
-
-export default {
-  setup() {
-    const count = ref(0);
-    const increment = () => count.value++;
-    return { count, increment };
-  }
-};
-\`\`\`
-
-## \u603b\u7ed3
-
-Composition API \u4e3a Vue 3 \u5e26\u6765\u4e86\u5f3a\u5927\u7684\u7075\u6d3b\u6027\u3002`
+    content: `# Vue 3 Composition API \u5b8c\u5168\u6307\u5357`
   },
   {
     id: 2,
@@ -366,7 +287,7 @@ const statistics = computed(() => {
   const totalViews = knowledgeList.value.reduce((sum, item) => sum + item.views, 0);
   const totalLikes = knowledgeList.value.reduce((sum, item) => sum + item.likes, 0);
   const avgViews = total > 0 ? Math.round(totalViews / total) : 0;
-  
+
   return {
     total,
     totalViews,
@@ -379,10 +300,10 @@ const statistics = computed(() => {
 const categoryStats = computed(() => {
   const stats = availableCategories.value.map(cat => {
     const count = knowledgeList.value.filter(item => item.category === cat.value).length;
-    const percentage = knowledgeList.value.length > 0 
-      ? Math.round((count / knowledgeList.value.length) * 100) 
+    const percentage = knowledgeList.value.length > 0
+      ? Math.round((count / knowledgeList.value.length) * 100)
       : 0;
-    
+
     return {
       name: cat.name,
       value: cat.value,
@@ -391,7 +312,7 @@ const categoryStats = computed(() => {
       percentage
     };
   });
-  
+
   return stats.filter(s => s.count > 0).sort((a, b) => b.count - a.count);
 });
 
@@ -404,19 +325,19 @@ const topKnowledge = computed(() => {
 
 const filteredKnowledgeList = computed(() => {
   let list = knowledgeList.value;
-  
+
   if (searchQuery.value) {
     const query = searchQuery.value.toLowerCase();
-    list = list.filter(item => 
-      item.title.toLowerCase().includes(query) || 
+    list = list.filter(item =>
+      item.title.toLowerCase().includes(query) ||
       item.author.toLowerCase().includes(query)
     );
   }
-  
+
   if (categoryFilter.value) {
     list = list.filter(item => item.category === categoryFilter.value);
   }
-  
+
   return list;
 });
 
@@ -475,7 +396,7 @@ const viewKnowledge = (row) => {
 };
 
 const deleteKnowledge = (row) => {
-  ElMessageBox.confirm(`确定删除 "${row.title}"?`, '警告', { 
+  ElMessageBox.confirm(`确定删除 "${row.title}"?`, '警告', {
     type: 'warning',
     confirmButtonText: '确定',
     cancelButtonText: '取消'
@@ -489,11 +410,11 @@ const deleteKnowledge = (row) => {
 
 const submitForm = async () => {
   if (!formRef.value) return;
-  
+
   await formRef.value.validate((valid) => {
     if (valid) {
       submitting.value = true;
-      
+
       setTimeout(() => {
         if (isEdit.value) {
           const index = knowledgeList.value.findIndex(k => k.id === form.value.id);
@@ -515,7 +436,7 @@ const submitForm = async () => {
           });
           ElMessage.success('新增成功');
         }
-        
+
         submitting.value = false;
         dialogVisible.value = false;
       }, 500);
@@ -538,12 +459,61 @@ const resetSearch = () => {
   currentPage.value = 1;
 };
 
-onMounted(() => {
+// 加载文章列表
+const loadArticles = async () => {
+  loading.value = true;
+  try {
+    const res = await getArticlePage({ 
+      current: currentPage.value, 
+      size: pageSize.value,
+      keyword: searchQuery.value,
+      categoryId: categoryFilter.value
+    });
+    if (res && res.data && res.data.records) {
+      knowledgeList.value = res.data.records.map(item => ({
+        id: item.id,
+        title: item.title,
+        category: item.categoryId?.toString() || 'other',
+        author: item.authorName || '匿名',
+        date: item.createdTime,
+        views: item.viewCount || 0,
+        likes: item.likeCount || 0,
+        content: item.content || ''
+      }));
+    }
+  } catch (error) {
+    console.error('加载文章失败:', error);
+  } finally {
+    loading.value = false;
+  }
+};
+
+// 加载分类列表
+const loadCategories = async () => {
+  try {
+    const res = await getCategoryList();
+    if (res && res.data) {
+      availableCategories.value = res.data.map(item => ({
+        name: item.name,
+        value: item.id.toString(),
+        type: 'primary'
+      }));
+    }
+  } catch (error) {
+    console.error('加载分类失败:', error);
+  }
+};
+
+onMounted(async () => {
   // 配置 marked
   marked.setOptions({
     breaks: true,
     gfm: true
   });
+  
+  // 加载数据
+  await loadCategories();
+  await loadArticles();
 });
 </script>
 

@@ -53,6 +53,24 @@ const routes = [
                 name: 'KnowledgeCategory',
                 component: () => import('../views/knowledge/Category.vue'),
                 meta: { title: '分类管理', icon: 'Grid' }
+            },
+            {
+                path: 'comments',
+                name: 'KnowledgeComments',
+                component: () => import('../views/knowledge/Comments.vue'),
+                meta: { title: '评论审核', icon: 'ChatLineRound' }
+            },
+            {
+                path: 'tags',
+                name: 'KnowledgeTags',
+                component: () => import('../views/knowledge/Tags.vue'),
+                meta: { title: '标签管理', icon: 'PriceTag' }
+            },
+            {
+                path: 'edit/:id',
+                name: 'KnowledgeEdit',
+                component: () => import('../views/knowledge/Edit.vue'),
+                meta: { title: '编辑文章', hidden: true }
             }
         ]
     },
