@@ -147,50 +147,73 @@ const rules = {
 const handleLogin = async () => {
   if (!formRef.value) return
   
-  await formRef.value.validate(async (valid) => {
-    if (!valid) return
+  try {
+    // 等待表单验证
+    await formRef.value.validate()
     
     loading.value = true
     
-    try {
-      // 调用真实的登录 API
-      const response = await login({
-        username: loginForm.username,
-        password: loginForm.password
-      })
-      
-      // 登录成功
-      ElMessage.success(response.message || '登录成功！')
-      
-      // 存储用户信息到 localStorage
-      const userInfo = {
-        username: response.username,
-        token: response.token
-      }
-      localStorage.setItem('userInfo', JSON.stringify(userInfo))
-      localStorage.setItem('token', response.token)
-      
-      // 如果选择了记住密码
-      if (rememberMe.value) {
-        localStorage.setItem('rememberMe', 'true')
-        localStorage.setItem('savedUsername', loginForm.username)
-      } else {
-        localStorage.removeItem('rememberMe')
-        localStorage.removeItem('savedUsername')
-      }
-      
-      loading.value = false
-      
-      // 跳转到首页
-      setTimeout(() => {
-        router.push('/')
-      }, 500)
-    } catch (error) {
-      loading.value = false
-      console.error('登录失败:', error)
-      ElMessage.error(error.response?.data?.message || '登录失败，请检查用户名和密码')
+    // 调用真实的登录 API
+    const response = await login({
+      username: loginForm.username,
+      password: loginForm.password
+    })
+    
+    // 登录成功
+    ElMessage.success(response.message || '登录成功！')
+    
+    // 存储用户信息到 localStorage（适配新的响应格式）
+    const userInfo = {
+      userId: response.userId,
+      username: response.username,
+      email: response.email,
+      phone: response.phone,
+      roles: response.roles || [],
+      accessToken: response.accessToken,
+      refreshToken: response.refreshToken,
+      tokenType: response.tokenType,
+      expiresIn: response.expiresIn
     }
-  })
+    localStorage.setItem('userInfo', JSON.stringify(userInfo))
+    localStorage.setItem('token', response.accessToken)
+    localStorage.setItem('refreshToken', response.refreshToken)
+    
+    // 如果选择了记住密码
+    if (rememberMe.value) {
+      localStorage.setItem('rememberMe', 'true')
+      localStorage.setItem('savedUsername', loginForm.username)
+    } else {
+      localStorage.removeItem('rememberMe')
+      localStorage.removeItem('savedUsername')
+    }
+    
+    loading.value = false
+    
+    // 跳转到首页
+    setTimeout(() => {
+      router.push('/')
+    }, 500)
+  } catch (error) {
+    loading.value = false
+    
+    // 表单验证失败不显示错误提示
+    if (error === false || (error && !error.response)) {
+      console.log('表单验证未通过')
+      return
+    }
+    
+    console.error('登录失败:', error)
+    
+    // 显示错误信息
+    let errorMsg = '登录失败，请检查用户名和密码'
+    if (error.response?.data?.message) {
+      errorMsg = error.response.data.message
+    }
+    if (error.response?.data?.warning) {
+      errorMsg += `（${error.response.data.warning}）`
+    }
+    ElMessage.error(errorMsg)
+  }
 }
 
 // 初始化 - 检查是否有记住的用户名

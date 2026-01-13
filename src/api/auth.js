@@ -10,6 +10,19 @@ export function login(data) {
 }
 
 /**
+ * 刷新Token
+ * @param {string} refreshToken - 刷新令牌
+ * @returns {Promise}
+ */
+export function refreshToken(refreshToken) {
+    return request.post('/api/auth/refresh', null, {
+        headers: {
+            'Authorization': `Bearer ${refreshToken}`
+        }
+    })
+}
+
+/**
  * 验证 token
  * @returns {Promise}
  */
@@ -22,5 +35,5 @@ export function validateToken() {
  * @returns {Promise}
  */
 export function getUserInfo() {
-    return request.get('/system/api/user/info')
+    return request.get('/api/auth/userinfo')
 }
