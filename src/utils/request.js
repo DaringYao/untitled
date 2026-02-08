@@ -57,6 +57,7 @@ service.interceptors.request.use(
 // 响应拦截器
 service.interceptors.response.use(
     response => {
+        // 直接返回响应，由导出方法统一处理data
         return response
     },
     async error => {
@@ -127,7 +128,7 @@ service.interceptors.response.use(
                     ElMessage.error('请求的资源不存在')
                     break
                 case 423:  // LOCKED
-                    ElMessage.error(error.response.data.message || '账号已被锁定')
+                    // 由登录页面处理锁定信息
                     break
                 case 500:
                     ElMessage.error('服务器错误')

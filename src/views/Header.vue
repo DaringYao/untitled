@@ -193,6 +193,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { logout, clearAuthState } from '@/api/auth'
 import { 
   OfficeBuilding, 
   UserFilled, 
@@ -314,7 +315,16 @@ export default {
     onMounted(() => {
       const savedUserInfo = localStorage.getItem('userInfo')
       if (savedUserInfo) {
-        userInfo.value = JSON.parse(savedUserInfo)
+        const parsed = JSON.parse(savedUserInfo)
+        // 适配登录时存储的格式
+        userInfo.value = {
+          username: parsed.username || 'guest',
+          name: parsed.username || '访客',
+          avatar: parsed.avatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+          role: parsed.roles && parsed.roles.length > 0 ? parsed.roles[0] : 'user',
+          email: parsed.email,
+          phone: parsed.phone
+        }
       }
     })
 
@@ -401,17 +411,18 @@ export default {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
-      }).then(() => {
-        // 清除用户信息
-        localStorage.removeItem('token')
-        localStorage.removeItem('userInfo')
-        
-        ElMessage.success('退出成功')
-        
-        // 跳转到登录页
-        setTimeout(() => {
+      }).then(async () => {
+        try {
+          // 调用后端登出接口
+          await logout()
+        } catch (error) {
+          console.log('登出接口调用异常', error)
+        } finally {
+          // 无论接口是否成功，都清除本地状态
+          clearAuthState()
+          ElMessage.success('退出成功')
           router.push('/login')
-        }, 500)
+        }
       }).catch(() => {
         // 取消退出
       })

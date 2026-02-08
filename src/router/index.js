@@ -30,6 +30,12 @@ const routes = [
         meta: { title: '知识社区', hidden: false, requiresAuth: true }
     },
     {
+        path: '/knowledge/view/:id',
+        name: 'KnowledgeView',
+        component: () => import('../views/knowledge/View.vue'),
+        meta: { title: '文章详情', hidden: true, requiresAuth: true }
+    },
+    {
         path: '/knowledge',
         name: 'Knowledge',
         component: () => import('../views/ModuleLayout.vue'),
@@ -111,7 +117,7 @@ const routes = [
         path: '/:pathMatch(.*)*',
         name: 'NotFound',
         component: () => import('../views/common/NotFound.vue'),
-        meta: { hidden: true }
+        meta: { hidden: true, requiresAuth: false }
     }
 ];
 

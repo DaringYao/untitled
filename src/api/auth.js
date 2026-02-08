@@ -37,3 +37,20 @@ export function validateToken() {
 export function getUserInfo() {
     return request.get('/api/auth/userinfo')
 }
+
+/**
+ * 用户登出
+ * @returns {Promise}
+ */
+export function logout() {
+    return request.post('/api/auth/logout')
+}
+
+/**
+ * 清除本地登录状态
+ */
+export function clearAuthState() {
+    localStorage.removeItem('token')
+    localStorage.removeItem('refreshToken')
+    localStorage.removeItem('userInfo')
+}

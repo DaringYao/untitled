@@ -80,6 +80,16 @@
                 <span :class="['summary-text', { expanded: showFull[index] }]">
                   {{ item.summary }}
                 </span>
+                <el-button
+                  v-if="item.summary && item.summary.length > 150"
+                  link
+                  type="primary"
+                  size="small"
+                  @click.stop="toggleContent(index)"
+                  class="expand-btn"
+                >
+                  {{ showFull[index] ? '收起' : '展开' }}
+                </el-button>
               </div>
               <!-- 标签 -->
               <div class="article-tags" v-if="item.tags && item.tags.length > 0">
@@ -564,7 +574,7 @@ const createArticle = () => {
 
 // 查看详情
 const viewDetail = (item) => {
-  router.push(`/knowledge/edit/${item.id}`);
+  router.push(`/knowledge/view/${item.id}`);
 };
 
 // 分享文章

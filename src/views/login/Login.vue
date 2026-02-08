@@ -114,12 +114,13 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Document, DataAnalysis, Avatar } from '@element-plus/icons-vue'
 import { login } from '@/api/auth'
 
 const router = useRouter()
+const route = useRoute()
 const formRef = ref(null)
 
 // 表单数据
@@ -189,10 +190,9 @@ const handleLogin = async () => {
     
     loading.value = false
     
-    // 跳转到首页
-    setTimeout(() => {
-      router.push('/')
-    }, 500)
+    // 跳转到登录前的页面或首页
+    const redirectPath = route.query.redirect || '/'
+    router.push(redirectPath)
   } catch (error) {
     loading.value = false
     
