@@ -158,12 +158,24 @@ export function getArticleComments(articleId) {
 }
 
 /**
+ * 获取评论列表（别名，兼容旧代码）
+ * @param {Number} articleId - 文章ID
+ */
+export const getCommentList = getArticleComments
+
+/**
  * 发表评论
  * @param {Object} data - { articleId, content, parentId }
  */
 export function createComment(data) {
     return request.post('/api/knowledge/comment', data)
 }
+
+/**
+ * 发表评论（别名，兼容旧代码）
+ * @param {Object} data - { articleId, content, parentId }
+ */
+export const addComment = createComment
 
 /**
  * 审核通过
