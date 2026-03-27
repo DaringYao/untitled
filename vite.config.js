@@ -51,17 +51,17 @@ export default defineConfig(({ mode }) => {
             // 代理配置：解决跨域问题
             proxy: {
                 '/api': {
-                    target: 'http://127.0.0.1:18080',
+                    target: process.env.API_TARGET || 'http://127.0.0.1:18080',
                     changeOrigin: true,
                     secure: false
                 },
                 '/internal': {
-                    target: 'http://127.0.0.1:18080',
+                    target: process.env.API_TARGET || 'http://127.0.0.1:18080',
                     changeOrigin: true,
                     secure: false
                 },
                 '/system': {
-                    target: 'http://127.0.0.1:18080',
+                    target: process.env.API_TARGET || 'http://127.0.0.1:18080',
                     changeOrigin: true,
                     secure: false
                 }

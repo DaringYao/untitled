@@ -1,0 +1,13 @@
+services:
+  ghost-web:
+    image: untitled-ghost-web:latest
+    environment:
+      # Nginx 代理目标地址（后端API服务地址）
+      API_TARGET: http://180.184.67.55:18080
+    ports:
+      - 81:80
+    networks:
+      - ghost_net
+
+networks:
+  ghost_net:
