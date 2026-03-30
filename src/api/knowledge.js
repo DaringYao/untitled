@@ -91,6 +91,78 @@ export function getRecommendArticles(id, limit = 5) {
     return request.get(`/api/knowledge/article/${id}/recommend`, { limit })
 }
 
+/**
+ * 提交审核
+ * @param {Number} id - 文章ID
+ */
+export function submitArticleForReview(id) {
+    return request.post(`/api/knowledge/article/${id}/submit-review`)
+}
+
+/**
+ * 审核文章（管理员）
+ * @param {Number} id - 文章ID
+ * @param {Boolean} approved - 是否通过
+ * @param {String} remark - 审核备注
+ */
+export function reviewArticle(id, approved, remark = '') {
+    return request.post(`/api/knowledge/article/${id}/review`, null, { 
+        params: { approved, remark } 
+    })
+}
+
+/**
+ * 获取待审核文章列表（管理员）
+ * @param {Object} params - { current, size }
+ */
+export function getPendingReviewArticles(params) {
+    return request.get('/api/knowledge/article/pending-review', params)
+}
+
+/**
+ * 分享文章
+ * @param {Number} id - 文章ID
+ */
+export function shareArticle(id) {
+    return request.post(`/api/knowledge/article/${id}/share`)
+}
+
+/**
+ * 记录阅读时长
+ * @param {Number} id - 文章ID
+ * @param {Number} duration - 阅读时长（秒）
+ */
+export function recordReadDuration(id, duration) {
+    return request.post(`/api/knowledge/article/${id}/read-duration`, null, { 
+        params: { duration } 
+    })
+}
+
+/**
+ * 获取当前用户的文章列表（包括草稿）
+ * @param {Object} params - { current, size }
+ */
+export function getMyArticles(params) {
+    return request.get('/api/knowledge/article/my', params)
+}
+
+/**
+ * 获取关注用户的文章列表
+ * @param {Object} params - { current, size }
+ */
+export function getFollowingArticles(params) {
+    return request.get('/api/knowledge/article/following', params)
+}
+
+/**
+ * 获取圈子文章列表
+ * @param {Number} circleId - 圈子ID
+ * @param {Object} params - { current, size }
+ */
+export function getCircleArticles(circleId, params) {
+    return request.get(`/api/knowledge/article/circle/${circleId}`, params)
+}
+
 // ==================== 分类 API ====================
 
 /**
@@ -233,4 +305,206 @@ export function getPendingCommentCount() {
  */
 export function getStatisticsOverview() {
     return request.get('/api/knowledge/statistics/overview')
+}
+
+// ==================== 关注 API ====================
+
+/**
+ * 关注/取消关注用户
+ * @param {Number} userId - 被关注用户ID
+ */
+export function toggleFollowUser(userId) {
+    return request.post(`/api/knowledge/follow/toggle/${userId}`)
+}
+
+/**
+ * 检查是否已关注
+ * @param {Number} userId - 用户ID
+ */
+export function checkFollowUser(userId) {
+    return request.get(`/api/knowledge/follow/check/${userId}`)
+}
+
+/**
+ * 获取关注列表
+ * @param {Number} userId - 用户ID
+ */
+export function getFollowingList(userId) {
+    return request.get(`/api/knowledge/follow/following/${userId}`)
+}
+
+/**
+ * 获取粉丝列表
+ * @param {Number} userId - 用户ID
+ */
+export function getFollowerList(userId) {
+    return request.get(`/api/knowledge/follow/followers/${userId}`)
+}
+
+/**
+ * 获取关注统计
+ * @param {Number} userId - 用户ID
+ */
+export function getFollowStats(userId) {
+    return request.get(`/api/knowledge/follow/stats/${userId}`)
+}
+
+/**
+ * 获取当前用户关注的用户ID列表
+ */
+export function getMyFollowingIds() {
+    return request.get('/api/knowledge/follow/my-following-ids')
+}
+
+// ==================== 圈子 API ====================
+
+/**
+ * 获取热门圈子
+ * @param {Number} limit - 数量限制
+ */
+export function getHotCircles(limit = 6) {
+    return request.get('/api/knowledge/circle/hot', { limit })
+}
+
+/**
+ * 获取推荐圈子
+ * @param {Number} limit - 数量限制
+ */
+export function getRecommendCircles(limit = 6) {
+    return request.get('/api/knowledge/circle/recommend', { limit })
+}
+
+/**
+ * 获取我加入的圈子
+ */
+export function getMyCircles() {
+    return request.get('/api/knowledge/circle/my')
+}
+
+/**
+ * 加入圈子
+ * @param {Number} circleId - 圈子ID
+ */
+export function joinCircle(circleId) {
+    return request.post(`/api/knowledge/circle/join/${circleId}`)
+}
+
+/**
+ * 退出圈子
+ * @param {Number} circleId - 圈子ID
+ */
+export function leaveCircle(circleId) {
+    return request.post(`/api/knowledge/circle/leave/${circleId}`)
+}
+
+/**
+ * 检查是否已加入圈子
+ * @param {Number} circleId - 圈子ID
+ */
+export function checkCircleMember(circleId) {
+    return request.get(`/api/knowledge/circle/check/${circleId}`)
+}
+
+/**
+ * 获取圈子文章列表（圈子模块）
+ * @param {Number} circleId - 圈子ID
+ * @param {Object} params - { current, size }
+ */
+export function getCircleArticleList(circleId, params) {
+    return request.get(`/api/knowledge/article/circle/${circleId}`, params)
+}
+
+// ==================== 圈子管理 API ====================
+
+/**
+ * 分页查询圈子列表
+ * @param {Object} params - { current, size, status }
+ */
+export function getCirclePage(params) {
+    return request.get('/api/knowledge/circle/page', params)
+}
+
+/**
+ * 创建圈子
+ * @param {Object} data - 圈子数据
+ */
+export function createCircle(data) {
+    return request.post('/api/knowledge/circle', data)
+}
+
+/**
+ * 更新圈子
+ * @param {Object} data - 圈子数据
+ */
+export function updateCircle(data) {
+    return request.put('/api/knowledge/circle', data)
+}
+
+/**
+ * 删除圈子
+ * @param {Number} circleId - 圈子ID
+ */
+export function deleteCircle(circleId) {
+    return request.delete(`/api/knowledge/circle/${circleId}`)
+}
+
+/**
+ * 获取圈子详情
+ * @param {Number} circleId - 圈子ID
+ */
+export function getCircleDetail(circleId) {
+    return request.get(`/api/knowledge/circle/${circleId}`)
+}
+
+/**
+ * 获取圈子成员列表
+ * @param {Number} circleId - 圈子ID
+ */
+export function getCircleMembers(circleId) {
+    return request.get(`/api/knowledge/circle/${circleId}/members`)
+}
+
+/**
+ * 移除圈子成员
+ * @param {Number} circleId - 圈子ID
+ * @param {Number} memberId - 成员ID
+ */
+export function removeCircleMember(circleId, memberId) {
+    return request.post(`/api/knowledge/circle/${circleId}/members/${memberId}/remove`)
+}
+
+/**
+ * 设置成员角色
+ * @param {Number} circleId - 圈子ID
+ * @param {Number} memberId - 成员ID
+ * @param {Number} role - 角色：0-普通成员，1-管理员，2-圈主
+ */
+export function setCircleMemberRole(circleId, memberId, role) {
+    return request.post(`/api/knowledge/circle/${circleId}/members/${memberId}/role`, null, { params: { role } })
+}
+
+/**
+ * 转让圈主
+ * @param {Number} circleId - 圈子ID
+ * @param {Number} newOwnerId - 新圈主ID
+ */
+export function transferCircleOwnership(circleId, newOwnerId) {
+    return request.post(`/api/knowledge/circle/${circleId}/transfer`, null, { params: { newOwnerId } })
+}
+
+/**
+ * 审核圈子（管理员）
+ * @param {Number} circleId - 圈子ID
+ * @param {Boolean} approved - 是否通过
+ */
+export function reviewCircle(circleId, approved) {
+    return request.post(`/api/knowledge/circle/${circleId}/review`, null, { params: { approved } })
+}
+
+/**
+ * 获取待审核圈子列表（管理员）
+ * @param {Object} params - { current, size }
+ */
+export function getPendingReviewCircles(params) {
+    return request.get('/api/knowledge/circle/pending-review', params)
 }

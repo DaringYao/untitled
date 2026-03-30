@@ -10,7 +10,6 @@
           <!-- 顶部导航菜单 -->
           <el-menu mode="horizontal" :default-active="active" class="nav-menu" @select="handleMenuSelect">
             <el-menu-item index="recommend">推荐</el-menu-item>
-            <el-menu-item index="hot">热榜</el-menu-item>
             <el-menu-item index="follow">关注</el-menu-item>
             <el-menu-item index="circle">圈子</el-menu-item>
           </el-menu>
@@ -54,6 +53,26 @@
             </el-tag>
           </div>
 
+          <!-- 加载状态 -->
+          <div v-if="loading && feeds.length === 0" class="loading-wrapper">
+            <el-skeleton :rows="3" animated />
+            <el-skeleton :rows="3" animated class="mt-4" />
+            <el-skeleton :rows="3" animated class="mt-4" />
+          </div>
+
+          <!-- 空状态 -->
+          <el-empty v-else-if="feeds.length === 0 && active !== 'follow'" description="暂无文章" />
+          
+          <!-- 关注模式空状态 -->
+          <div v-else-if="feeds.length === 0 && active === 'follow'" class="empty-follow-state">
+            <el-empty description="还没有关注任何人">
+              <template #image>
+                <el-icon :size="80" color="#cbd5e0"><User /></el-icon>
+              </template>
+              <el-button type="primary" @click="goToRecommend">去发现更多作者</el-button>
+            </el-empty>
+          </div>
+
           <!-- 文章卡片列表 -->
           <el-card
               v-for="(item, index) in filteredFeeds"
@@ -67,6 +86,16 @@
                 <div class="author-name">{{ item.author }}</div>
                 <div class="post-time">{{ item.postTime || '刚刚发布' }}</div>
               </div>
+              <el-button 
+                v-if="!item.isAuthor"
+                :type="item.isFollowing ? 'default' : 'primary'"
+                size="small"
+                :plain="!item.isFollowing"
+                @click.stop="toggleFollowAuthor(index)"
+                class="follow-btn"
+              >
+                {{ item.isFollowing ? '已关注' : '关注' }}
+              </el-button>
               <el-tag v-if="item.isHot" type="danger" size="small" effect="dark">
                 <el-icon><Star /></el-icon> 热门
               </el-tag>
@@ -140,6 +169,19 @@
               </div>
             </div>
           </el-card>
+
+          <!-- 加载更多 -->
+          <div v-if="feeds.length > 0" class="load-more-wrapper">
+            <el-button 
+              v-if="feeds.length < total" 
+              :loading="loading" 
+              @click="loadMoreArticles"
+              class="load-more-btn"
+            >
+              {{ loading ? '加载中...' : '加载更多' }}
+            </el-button>
+            <span v-else class="no-more">没有更多文章了</span>
+          </div>
         </el-main>
 
         <!-- 侧边栏 -->
@@ -149,10 +191,10 @@
             <div class="user-profile">
               <el-avatar
                   :size="60"
-                  src="https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png"
+                  :src="currentUser.avatar"
               />
               <div class="user-info">
-                <div class="username">访客用户</div>
+                <div class="username">{{ currentUser.username }}</div>
                 <div class="user-desc">欢迎来到知识社区</div>
               </div>
             </div>
@@ -237,7 +279,7 @@
                   :type="rec.isFollowing ? 'info' : 'primary'" 
                   size="small" 
                   :plain="!rec.isFollowing"
-                  @click="toggleFollowUser(rec)"
+                  @click="toggleFollowUserLocal(rec)"
                 >
                   {{ rec.isFollowing ? '已关注' : '关注' }}
                 </el-button>
@@ -330,7 +372,7 @@
           <el-button 
             :type="user.isFollowing ? 'info' : 'primary'" 
             size="small" 
-            @click="toggleFollowUser(user)"
+            @click="toggleFollowUserLocal(user)"
           >
             {{ user.isFollowing ? '已关注' : '关注' }}
           </el-button>
@@ -362,7 +404,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { 
@@ -380,7 +422,29 @@ import {
   User,
   View
 } from '@element-plus/icons-vue';
-import { getArticlePage, getCategoryList, toggleLikeArticle, toggleCollectArticle } from '@/api/knowledge';
+import { 
+  getArticlePage, 
+  getCategoryList, 
+  toggleLikeArticle, 
+  toggleCollectArticle,
+  getArticleComments,
+  createComment,
+  getHotArticles,
+  getStatisticsOverview,
+  // 关注相关API
+  toggleFollowUser as toggleFollowUserApi,
+  checkFollowUser,
+  getFollowingList,
+  getFollowerList,
+  getFollowStats,
+  getMyFollowingIds,
+  // 圈子相关API
+  getHotCircles,
+  getRecommendCircles,
+  getMyCircles,
+  joinCircle as joinCircleApi,
+  leaveCircle as leaveCircleApi
+} from '@/api/knowledge';
 
 const router = useRouter();
 
@@ -410,129 +474,19 @@ const hotTags = ref([
   'Python', 'Docker', 'Kubernetes', 'MySQL', 'Redis'
 ]);
 
-// 文章数据（与知识管理保持一致）
-const feeds = ref([
-  {
-    id: 1,
-    title: 'Vue 3 Composition API 完全指南',
-    category: 'frontend',
-    author: '张三',
-    authorAvatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-    postTime: '2小时前',
-    summary: 'Vue 3 Composition API 是 Vue 3 中最重要的新特性，它提供了一种更灵活的组织组件逻辑的方式。通过 Composition API，我们可以更好地复用代码、组织逻辑，并且获得更好的 TypeScript 支持。本文将深入讲解 Composition API 的核心概念和最佳实践。',
-    content: '# Vue 3 Composition API 完全指南\n\n## 简介\n\nComposition API 是 Vue 3 中最重要的新特性...',
-    views: 1520,
-    likes: 89,
-    comments: 12,
-    isHot: true,
-    isLiked: false,
-    isCollected: false,
-    tags: ['Vue.js', 'JavaScript'],
-    commentList: [
-      { author: '用户A', content: '写得非常详细，学习了！', time: '2023-10-26 10:00', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' },
-      { author: '用户B', content: 'Composition API 确实很强大', time: '2023-10-26 11:15', avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png' }
-    ]
-  },
-  {
-    id: 2,
-    title: 'React Hooks 最佳实践',
-    category: 'frontend',
-    author: '李四',
-    authorAvatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
-    postTime: '5小时前',
-    summary: 'React Hooks 是 React 16.8 引入的新特性，它让你在不编写 class 的情况下使用 state 和其他 React 特性。本文总结了 Hooks 的最佳实践，包括 useState、useEffect、useContext 等常用 Hooks 的使用技巧。',
-    content: '# React Hooks 最佳实践\n\n## useState\n\n```jsx\nconst [count, setCount] = useState(0);\n```',
-    views: 2340,
-    likes: 156,
-    comments: 20,
-    isHot: true,
-    isLiked: false,
-    isCollected: false,
-    tags: ['React', 'JavaScript'],
-    commentList: [
-      { author: '小明', content: 'Hooks 真的改变了开发方式', time: '2023-10-25 09:00', avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png' },
-      { author: '小红', content: '感谢分享，很实用！', time: '2023-10-25 12:45', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' }
-    ]
-  },
-  {
-    id: 3,
-    title: 'Docker 容器化部署最佳实践',
-    category: 'devops',
-    author: '王五',
-    authorAvatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-    postTime: '1天前',
-    summary: 'Docker 是现代应用开发和部署的重要工具。通过容器化，我们可以确保应用在不同环境中的一致性。本文分享 Docker 在实际项目中的最佳实践，包括 Dockerfile 编写、镜像优化、多阶段构建等。',
-    content: '# Docker 容器化部署最佳实践\n\n## 什么是 Docker\n\nDocker 是一个开源的应用容器引擎...',
-    views: 1423,
-    likes: 78,
-    comments: 15,
-    isHot: false,
-    isLiked: false,
-    isCollected: false,
-    tags: ['Docker', 'DevOps'],
-    commentList: [
-      { author: '东北人', content: 'Docker 确实很方便', time: '2023-10-24 15:20', avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png' }
-    ]
-  },
-  {
-    id: 4,
-    title: 'Redis 高性能缓存策略详解',
-    category: 'database',
-    author: '赵六',
-    authorAvatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
-    postTime: '2天前',
-    summary: 'Redis 是一个高性能的键值存储数据库，广泛用于缓存、消息队列、分布式锁等场景。本文深入讲解 Redis 的缓存策略，包括缓存雪崩、穿透、击穿等常见问题的解决方案。',
-    content: '# Redis 高性能缓存策略详解\n\n## Redis 简介\n\nRedis 是一个开源的内存数据结构存储...',
-    views: 1345,
-    likes: 65,
-    comments: 8,
-    isHot: false,
-    isLiked: false,
-    isCollected: false,
-    tags: ['Redis', 'Database'],
-    commentList: []
-  },
-  {
-    id: 5,
-    title: 'TypeScript 类型系统最佳实践',
-    category: 'frontend',
-    author: '钱七',
-    authorAvatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-    postTime: '3天前',
-    summary: 'TypeScript 为 JavaScript 添加了静态类型系统，大大提高了代码的可维护性和开发效率。本文分享 TypeScript 类型系统的最佳实践，包括泛型、类型守卫、工具类型等高级特性的使用。',
-    content: '# TypeScript 类型系统最佳实践\n\n## 为什么使用 TypeScript\n\nTypeScript 是 JavaScript 的超集...',
-    views: 1120,
-    likes: 52,
-    comments: 6,
-    isHot: false,
-    isLiked: false,
-    isCollected: false,
-    tags: ['TypeScript', 'JavaScript'],
-    commentList: []
-  }
-]);
+// 文章数据
+const feeds = ref([]);
+const loading = ref(false);
+const currentPage = ref(1);
+const pageSize = ref(10);
+const total = ref(0);
+
+// 关注的作者列表
+const followingAuthors = ref(new Set());
 
 // 过滤后的文章列表
 const filteredFeeds = computed(() => {
-  let result = feeds.value;
-  
-  // 根据分类筛选
-  if (selectedTag.value && selectedTag.value !== 'all') {
-    result = result.filter(item => item.category === selectedTag.value);
-  }
-  
-  // 根据搜索关键词过滤
-  if (search.value) {
-    const keyword = search.value.toLowerCase();
-    result = result.filter(item => 
-      item.title.toLowerCase().includes(keyword) ||
-      item.summary.toLowerCase().includes(keyword) ||
-      item.author.toLowerCase().includes(keyword) ||
-      item.tags?.some(tag => tag.toLowerCase().includes(keyword))
-    );
-  }
-  
-  return result;
+  return feeds.value;
 });
 
 // 控制回答是否展开
@@ -542,23 +496,30 @@ const toggleContent = (index) => {
 };
 
 // 菜单选择
-const handleMenuSelect = (key) => {
+const handleMenuSelect = async (key) => {
   active.value = key;
-  ElMessage.info(`切换到${key === 'recommend' ? '推荐' : key === 'hot' ? '热榜' : key === 'follow' ? '关注' : '圈子'}`);
+  currentPage.value = 1;
+  await loadArticles();
+};
+
+// 跳转到推荐模式
+const goToRecommend = async () => {
+  active.value = 'recommend';
+  currentPage.value = 1;
+  await loadArticles();
 };
 
 // 搜索
-const handleSearch = () => {
-  if (search.value) {
-    ElMessage.success(`搜索: ${search.value}`);
-  }
+const handleSearch = async () => {
+  currentPage.value = 1;
+  await loadArticles();
 };
 
 // 选择标签
-const selectTag = (value) => {
+const selectTag = async (value) => {
   selectedTag.value = value;
-  const tag = filterTags.value.find(t => t.value === value);
-  ElMessage.info(`筛选: ${tag?.label}`);
+  currentPage.value = 1;
+  await loadArticles();
 };
 
 // 根据标签搜索
@@ -578,13 +539,37 @@ const viewDetail = (item) => {
 };
 
 // 分享文章
-const shareArticle = (item) => {
-  ElMessage.success('分享功能开发中');
+const shareArticle = async (item) => {
+  const url = `${window.location.origin}/knowledge/view/${item.id}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    ElMessage.success('链接已复制到剪贴板');
+  } catch (error) {
+    // 降级方案：使用传统方式复制
+    const textArea = document.createElement('textarea');
+    textArea.value = url;
+    document.body.appendChild(textArea);
+    textArea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textArea);
+    ElMessage.success('链接已复制到剪贴板');
+  }
 };
 
 // 加入圈子
-const joinCircle = (circle) => {
-  ElMessage.success(`已加入圈子: ${circle.name}`);
+const joinCircle = async (circle) => {
+  try {
+    const res = await joinCircleApi(circle.id);
+    if (res && res.data) {
+      circle.isJoined = true;
+      ElMessage.success(`已加入圈子: ${circle.name}`);
+      // 重新加载圈子列表
+      await loadCircles();
+    }
+  } catch (error) {
+    console.error('加入圈子失败:', error);
+    ElMessage.error('加入圈子失败，请重试');
+  }
 };
 
 // 关注用户
@@ -592,32 +577,82 @@ const followUser = (user) => {
   ElMessage.success(`已关注: ${user.name}`);
 };
 
-// 切换关注状态
-const toggleFollowUser = (user) => {
-  user.isFollowing = !user.isFollowing;
-  if (user.isFollowing) {
-    userStats.value.following++;
-    ElMessage.success(`已关注: ${user.name}`);
-  } else {
-    userStats.value.following--;
-    ElMessage.info(`已取消关注: ${user.name}`);
+// 切换关注作者状态
+const toggleFollowAuthor = async (index) => {
+  const item = feeds.value[index];
+  try {
+    const res = await toggleFollowUserApi(item.authorId);
+    if (res && res.data) {
+      item.isFollowing = res.data.isFollowing;
+      userStats.value.following = res.data.followingCount || userStats.value.following;
+      
+      if (item.isFollowing) {
+        followingAuthors.value.add(item.authorId);
+        ElMessage.success(`已关注: ${item.author}`);
+      } else {
+        followingAuthors.value.delete(item.authorId);
+        ElMessage.info(`已取消关注: ${item.author}`);
+      }
+      
+      saveUserData();
+    }
+  } catch (error) {
+    console.error('关注操作失败:', error);
+    ElMessage.error('操作失败，请重试');
+  }
+};
+
+// 切换关注状态（推荐用户列表用）
+const toggleFollowUserLocal = async (user) => {
+  try {
+    const res = await toggleFollowUserApi(user.id);
+    if (res && res.data) {
+      user.isFollowing = res.data.isFollowing;
+      userStats.value.following = res.data.followingCount || userStats.value.following;
+      
+      if (user.isFollowing) {
+        ElMessage.success(`已关注: ${user.name}`);
+      } else {
+        ElMessage.info(`已取消关注: ${user.name}`);
+      }
+      saveUserData();
+    }
+  } catch (error) {
+    console.error('关注操作失败:', error);
+    ElMessage.error('操作失败，请重试');
   }
 };
 
 // 取消关注
-const unfollowUser = (user) => {
-  ElMessageBox.confirm(`确定要取消关注 "${user.name}" 吗？`, '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
-    const index = followingList.value.findIndex(u => u.id === user.id);
-    if (index > -1) {
-      followingList.value.splice(index, 1);
-      userStats.value.following--;
+const unfollowUser = async (user) => {
+  try {
+    const res = await toggleFollowUserApi(user.id);
+    if (res && res.data && !res.data.isFollowing) {
+      // 从关注列表中移除
+      followingAuthors.value.delete(user.id);
+      userStats.value.following = res.data.followingCount || userStats.value.following - 1;
+      
+      // 更新文章列表中的关注状态
+      feeds.value.forEach(item => {
+        if (item.authorId === user.id) {
+          item.isFollowing = false;
+        }
+      });
+      
+      // 更新推荐用户列表中的关注状态
+      recommends.value.forEach(item => {
+        if (item.id === user.id) {
+          item.isFollowing = false;
+        }
+      });
+      
+      saveUserData();
       ElMessage.success('已取消关注');
     }
-  }).catch(() => {});
+  } catch (error) {
+    console.error('取消关注失败:', error);
+    ElMessage.error('操作失败，请重试');
+  }
 };
 
 // 显示关注列表
@@ -636,20 +671,35 @@ const showLikesDialog = () => {
 };
 
 // 点赞功能
-const toggleLike = (index) => {
+const toggleLike = async (index) => {
   const item = feeds.value[index];
-  item.isLiked = !item.isLiked;
-  if (item.isLiked) {
-    item.likes += 1;
-  } else {
-    item.likes -= 1;
+  try {
+    const res = await toggleLikeArticle(item.id);
+    if (res && res.data !== undefined) {
+      // 后端返回 true 表示点赞成功，false 表示取消点赞
+      item.isLiked = res.data;
+      item.likes += res.data ? 1 : -1;
+      ElMessage.success(res.data ? '点赞成功' : '已取消点赞');
+    }
+  } catch (error) {
+    console.error('点赞失败:', error);
+    ElMessage.error('操作失败，请重试');
   }
 };
 
 // 收藏功能
-const toggleCollect = (index) => {
+const toggleCollect = async (index) => {
   const item = feeds.value[index];
-  item.isCollected = !item.isCollected;
+  try {
+    const res = await toggleCollectArticle(item.id);
+    if (res && res.data !== undefined) {
+      item.isCollected = res.data;
+      ElMessage.success(res.data ? '收藏成功' : '已取消收藏');
+    }
+  } catch (error) {
+    console.error('收藏失败:', error);
+    ElMessage.error('操作失败，请重试');
+  }
 };
 
 // 喜欢功能
@@ -660,34 +710,53 @@ const toggleFavorite = (index) => {
 };
 
 // 模拟圈子和推荐用户数据
-const circles = ref([
-  { id: 1, name: '文艺片的角落', desc: '53万成员 · 4.3万动态' },
-  { id: 2, name: '跑者无疆', desc: '15万成员 · 7千动态' },
-  { id: 3, name: '知行合一共进圈', desc: '3万成员 · 3千动态' },
-]);
-const recommends = ref([
-  { 
-    id: 1, 
-    name: '米花', 
-    desc: 'Vue.js 技术分享 · 粉丝 2.3k',
-    avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
-    isFollowing: false
-  },
-  { 
-    id: 2, 
-    name: '灯灯', 
-    desc: '前端开发 · 粉丝 1.8k',
-    avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-    isFollowing: false
-  },
-  { 
-    id: 3, 
-    name: '小白学AI', 
-    desc: 'AI 学习者 · 粉丝 980',
-    avatar: 'https://cube.elemecdn.com/9/c2/f0651cf792da9b4e3c7dbc34de485dpng.png',
-    isFollowing: true
-  },
-]);
+const circles = ref([]);
+const recommends = ref([]);
+
+// 加载圈子列表
+const loadCircles = async () => {
+  try {
+    const res = await getHotCircles(6);
+    if (res && res.data) {
+      circles.value = res.data.map(circle => ({
+        id: circle.id,
+        name: circle.name,
+        desc: circle.description,
+        icon: circle.icon,
+        memberCount: circle.memberCount,
+        isJoined: circle.isJoined
+      }));
+    }
+  } catch (error) {
+    console.error('加载圈子失败:', error);
+  }
+};
+
+// 加载关注统计
+const loadFollowStats = async () => {
+  if (!currentUser.value.id) return;
+  try {
+    const res = await getFollowStats(currentUser.value.id);
+    if (res && res.data) {
+      userStats.value.following = res.data.followingCount || 0;
+      userStats.value.followers = res.data.followerCount || 0;
+    }
+  } catch (error) {
+    console.error('加载关注统计失败:', error);
+  }
+};
+
+// 加载关注的用户ID列表
+const loadFollowingIds = async () => {
+  try {
+    const res = await getMyFollowingIds();
+    if (res && res.data) {
+      followingAuthors.value = new Set(res.data);
+    }
+  } catch (error) {
+    console.error('加载关注列表失败:', error);
+  }
+};
 
 // 评论对话框状态
 const dialogVisible = ref(false);
@@ -700,10 +769,58 @@ const currentFeedIndex = ref(-1);
 
 // 用户统计数据
 const userStats = ref({
-  following: 12,
-  followers: 56,
-  totalLikes: 328
+  following: 0,
+  followers: 0,
+  totalLikes: 0
 });
+
+// 当前用户信息
+const currentUser = ref({
+  id: null,
+  username: '访客用户',
+  avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'
+});
+
+// 加载当前用户信息
+const loadCurrentUser = () => {
+  try {
+    const userId = localStorage.getItem('userId');
+    const username = localStorage.getItem('username');
+    const avatar = localStorage.getItem('avatar');
+    
+    if (userId) {
+      currentUser.value = {
+        id: userId,
+        username: username || '用户',
+        avatar: avatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'
+      };
+    }
+    
+    // 从本地存储加载关注列表
+    const savedFollowing = localStorage.getItem('followingAuthors');
+    if (savedFollowing) {
+      followingAuthors.value = new Set(JSON.parse(savedFollowing));
+    }
+    
+    // 从本地存储加载用户统计
+    const savedStats = localStorage.getItem('userStats');
+    if (savedStats) {
+      userStats.value = JSON.parse(savedStats);
+    }
+  } catch (error) {
+    console.error('加载用户信息失败:', error);
+  }
+};
+
+// 保存用户数据到本地存储
+const saveUserData = () => {
+  try {
+    localStorage.setItem('followingAuthors', JSON.stringify(Array.from(followingAuthors.value)));
+    localStorage.setItem('userStats', JSON.stringify(userStats.value));
+  } catch (error) {
+    console.error('保存用户数据失败:', error);
+  }
+};
 
 // 对话框状态
 const followingDialogVisible = ref(false);
@@ -711,72 +828,44 @@ const followersDialogVisible = ref(false);
 const likesDialogVisible = ref(false);
 
 // 关注列表
-const followingList = ref([
-  {
-    id: 1,
-    name: '小白学AI',
-    desc: 'AI 学习者 · 文章 89',
-    avatar: 'https://cube.elemecdn.com/9/c2/f0651cf792da9b4e3c7dbc34de485dpng.png'
-  },
-  {
-    id: 2,
-    name: '前端小达',
-    desc: '前端开发 · 文章 156',
-    avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
-  }
-]);
+const followingList = computed(() => {
+  return feeds.value
+    .filter(item => followingAuthors.value.has(item.authorId))
+    .map(item => ({
+      id: item.authorId,
+      name: item.author,
+      desc: `${item.views} 阅读 · ${item.likes} 点赞`,
+      avatar: item.authorAvatar
+    }));
+});
 
-// 粉丝列表
-const followersList = ref([
-  {
-    id: 10,
-    name: '小明',
-    desc: '后端开发 · 文章 23',
-    avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-    isFollowing: true
-  },
-  {
-    id: 11,
-    name: '小红',
-    desc: 'UI 设计师 · 文章 45',
-    avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
-    isFollowing: false
-  }
-]);
+// 粉丝列表（暂时为空，需要后端支持）
+const followersList = ref([]);
 
-// 获赞记录
-const likeRecords = ref([
-  {
-    article: {
-      id: 1,
-      title: 'Vue 3 Composition API 完全指南'
-    },
-    likeCount: 89,
-    time: '2023-10-26 14:30'
-  },
-  {
-    article: {
-      id: 2,
-      title: 'React Hooks 最佳实践'
-    },
-    likeCount: 156,
-    time: '2023-10-25 10:20'
-  },
-  {
-    article: {
-      id: 3,
-      title: 'Docker 容器化部署最佳实践'
-    },
-    likeCount: 78,
-    time: '2023-10-24 16:45'
-  }
-]);
+// 获赞记录（暂时为空，需要后端支持）
+const likeRecords = ref([]);
 
 // 打开评论对话框
-const openCommentDialog = (index) => {
+const openCommentDialog = async (index) => {
   currentFeedIndex.value = index;
-  currentComments.value = feeds.value[index].commentList;
+  const article = feeds.value[index];
   dialogVisible.value = true;
+  
+  // 加载评论列表
+  try {
+    const res = await getArticleComments(article.id);
+    if (res && res.data) {
+      currentComments.value = res.data.map(comment => ({
+        author: comment.userName || '匿名用户',
+        content: comment.content,
+        time: formatTime(comment.createdTime),
+        avatar: comment.userAvatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'
+      }));
+    }
+  } catch (error) {
+    console.error('加载评论失败:', error);
+    currentComments.value = [];
+  }
 };
 
 // 关闭评论对话框
@@ -797,48 +886,109 @@ const handleClose = (done) => {
 };
 
 // 提交新评论
-const submitComment = () => {
-  if (newComment.value.trim()) {
-    const comment = {
-      author: '我',
-      content: newComment.value.trim(),
-      time: new Date().toLocaleString(),
-      avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
-    };
-    feeds.value[currentFeedIndex.value].commentList.push(comment);
-    currentComments.value = feeds.value[currentFeedIndex.value].commentList;
-    feeds.value[currentFeedIndex.value].comments += 1;
-    newComment.value = '';
-    ElMessage.success('评论发表成功');
+const submitComment = async () => {
+  if (!newComment.value.trim()) return;
+  
+  const article = feeds.value[currentFeedIndex.value];
+  try {
+    const res = await createComment({
+      articleId: article.id,
+      content: newComment.value.trim()
+    });
+    
+    if (res && res.data) {
+      // 添加新评论到列表
+      const comment = {
+        author: '我',
+        content: newComment.value.trim(),
+        time: '刚刚',
+        avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
+      };
+      currentComments.value.unshift(comment);
+      article.comments += 1;
+      newComment.value = '';
+      ElMessage.success('评论发表成功');
+    }
+  } catch (error) {
+    console.error('发表评论失败:', error);
+    ElMessage.error('评论发表失败，请重试');
   }
 };
 
 // 加载文章数据
 const loadArticles = async () => {
+  loading.value = true;
   try {
-    const res = await getArticlePage({ current: 1, size: 20 });
+    const params = {
+      current: currentPage.value,
+      size: pageSize.value,
+      status: 1 // 只加载已发布的文章
+    };
+    
+    // 添加分类筛选
+    if (selectedTag.value && selectedTag.value !== 'all') {
+      params.categoryId = selectedTag.value;
+    }
+    
+    // 添加搜索关键词
+    if (search.value) {
+      params.keyword = search.value;
+    }
+    
+    // 根据菜单选择排序方式
+    if (active.value === 'recommend') {
+      params.isFeatured = 1;
+    } else if (active.value === 'follow') {
+      // 关注模式：只显示关注用户的文章
+      // 如果没有关注任何用户，显示空列表
+      if (followingAuthors.value.size === 0) {
+        feeds.value = [];
+        total.value = 0;
+        loading.value = false;
+        return;
+      }
+      // 这里可以添加按关注作者筛选的参数
+      // params.authorIds = Array.from(followingAuthors.value).join(',');
+    }
+    
+    const res = await getArticlePage(params);
     if (res && res.data && res.data.records) {
-      feeds.value = res.data.records.map(item => ({
-        id: item.id,
-        title: item.title,
-        category: item.categoryName || 'other',
-        author: item.authorName || '匿名',
-        authorAvatar: item.authorAvatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-        postTime: formatTime(item.createdTime),
-        summary: item.summary || '',
-        content: item.content || '',
-        views: item.viewCount || 0,
-        likes: item.likeCount || 0,
-        comments: item.commentCount || 0,
-        isHot: item.isTop === 1,
-        isLiked: item.isLiked || false,
-        isCollected: item.isCollected || false,
-        tags: item.tagNames || [],
-        commentList: []
-      }));
+      feeds.value = res.data.records.map(item => {
+        // 检查是否已关注该作者
+        const isFollowing = followingAuthors.value.has(item.authorId);
+        // 检查是否是作者本人（当前用户）
+        const currentUserId = localStorage.getItem('userId');
+        const isAuthor = currentUserId && item.authorId?.toString() === currentUserId;
+        
+        return {
+          id: item.id,
+          authorId: item.authorId,
+          title: item.title,
+          category: item.categoryId?.toString() || 'other',
+          author: item.authorName || '匿名',
+          authorAvatar: item.authorAvatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+          postTime: formatTime(item.createdTime || item.publishTime),
+          summary: item.summary || '',
+          content: item.content || '',
+          views: item.viewCount || 0,
+          likes: item.likeCount || 0,
+          comments: item.commentCount || 0,
+          isHot: item.isTop === 1 || item.viewCount > 1000,
+          isLiked: item.isLiked || false,
+          isCollected: item.isCollected || false,
+          isFollowing: isFollowing,
+          isAuthor: isAuthor,
+          tags: item.tagNames || item.tagList || [],
+          commentList: []
+        };
+      });
+      total.value = res.data.total || 0;
     }
   } catch (error) {
     console.error('加载文章失败:', error);
+    ElMessage.error('加载文章失败');
+  } finally {
+    loading.value = false;
   }
 };
 
@@ -874,19 +1024,152 @@ const formatTime = (timeStr) => {
   return date.toLocaleDateString();
 };
 
+// 加载更多文章
+const loadMoreArticles = async () => {
+  if (loading.value) return;
+  if (feeds.value.length >= total.value) return;
+  
+  currentPage.value++;
+  loading.value = true;
+  try {
+    const params = {
+      current: currentPage.value,
+      size: pageSize.value,
+      status: 1
+    };
+    
+    if (selectedTag.value && selectedTag.value !== 'all') {
+      params.categoryId = selectedTag.value;
+    }
+    
+    if (search.value) {
+      params.keyword = search.value;
+    }
+    
+    if (active.value === 'recommend') {
+      params.isFeatured = 1;
+    } else if (active.value === 'follow') {
+      // 关注模式：只显示关注用户的文章
+      if (followingAuthors.value.size === 0) {
+        return;
+      }
+      // params.authorIds = Array.from(followingAuthors.value).join(',');
+    }
+    
+    const res = await getArticlePage(params);
+    if (res && res.data && res.data.records) {
+      const newArticles = res.data.records.map(item => {
+        const isFollowing = followingAuthors.value.has(item.authorId);
+        const currentUserId = localStorage.getItem('userId');
+        const isAuthor = currentUserId && item.authorId?.toString() === currentUserId;
+        
+        return {
+          id: item.id,
+          authorId: item.authorId,
+          title: item.title,
+          category: item.categoryId?.toString() || 'other',
+          author: item.authorName || '匿名',
+          authorAvatar: item.authorAvatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+          postTime: formatTime(item.createdTime || item.publishTime),
+          summary: item.summary || '',
+          content: item.content || '',
+          views: item.viewCount || 0,
+          likes: item.likeCount || 0,
+          comments: item.commentCount || 0,
+          isHot: item.isTop === 1 || item.viewCount > 1000,
+          isLiked: item.isLiked || false,
+          isCollected: item.isCollected || false,
+          isFollowing: isFollowing,
+          isAuthor: isAuthor,
+          tags: item.tagNames || item.tagList || [],
+          commentList: []
+        };
+      });
+      feeds.value.push(...newArticles);
+    }
+  } catch (error) {
+    console.error('加载更多文章失败:', error);
+  } finally {
+    loading.value = false;
+  }
+};
+
+// 加载热门标签（从热门文章提取）
+const loadHotTags = async () => {
+  try {
+    const res = await getHotArticles(10);
+    if (res && res.data) {
+      // 从热门文章提取标签
+      const tagSet = new Set();
+      res.data.forEach(article => {
+        if (article.tagNames) {
+          article.tagNames.forEach(tag => tagSet.add(tag));
+        }
+      });
+      if (tagSet.size > 0) {
+        hotTags.value = Array.from(tagSet).slice(0, 10);
+      }
+      
+      // 从热门文章提取推荐作者
+      const authorMap = new Map();
+      res.data.forEach(article => {
+        if (article.authorId && !authorMap.has(article.authorId)) {
+          authorMap.set(article.authorId, {
+            id: article.authorId,
+            name: article.authorName || '匿名',
+            avatar: article.authorAvatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+            desc: `文章 ${article.viewCount || 0} 阅读`,
+            isFollowing: followingAuthors.value.has(article.authorId)
+          });
+        }
+      });
+      if (authorMap.size > 0) {
+        recommends.value = Array.from(authorMap.values()).slice(0, 3);
+      }
+    }
+  } catch (error) {
+    console.error('加载热门标签失败:', error);
+  }
+};
+
 // 页面初始化
 onMounted(async () => {
+  loadCurrentUser();
   await loadCategories();
+  await loadFollowingIds();
+  await loadFollowStats();
   await loadArticles();
+  await loadHotTags();
+  await loadCircles();
+});
+
+// 监听滚动到底部加载更多
+const handleScroll = (e) => {
+  const { scrollTop, scrollHeight, clientHeight } = e.target;
+  // 距离底部100px时触发加载
+  if (scrollHeight - scrollTop - clientHeight < 100 && !loading.value && feeds.value.length < total.value) {
+    loadMoreArticles();
+  }
+};
+
+// 绑定滚动事件
+onMounted(() => {
+  const mainEl = document.querySelector('.content-main');
+  if (mainEl) {
+    mainEl.addEventListener('scroll', handleScroll);
+  }
 });
 </script>
 
 <style scoped>
-/* 全局样式 */
+/* ============================================
+   简洁优雅主题 - 柔和配色
+   ============================================ */
 .knowledge-screen {
   width: 100%;
   height: 100vh;
-  background: #f5f7fa;
+  background: #f8f9fa;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 .h-screen {
@@ -895,14 +1178,16 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-/* 头部样式 */
+/* ============================================
+   头部导航栏 - 简洁白色
+   ============================================ */
 .header-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  padding: 0 32px;
   background: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid #e8eaed;
   height: 64px;
   z-index: 100;
 }
@@ -914,13 +1199,13 @@ onMounted(async () => {
 }
 
 .header-icon {
-  color: #409eff;
+  color: #4a5568;
 }
 
 .header-title {
   font-size: 20px;
   font-weight: 600;
-  color: #303133;
+  color: #2d3748;
   margin: 0;
 }
 
@@ -932,30 +1217,67 @@ onMounted(async () => {
 
 .nav-menu {
   border: none;
+  background: transparent;
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
+.nav-menu :deep(.el-menu-item) {
+  font-size: 15px;
+  font-weight: 500;
+  color: #718096;
+  margin: 0 4px;
+  padding: 0 20px;
+  border-radius: 6px;
+  transition: all 0.25s ease;
 }
 
-/* 主容器 */
+.nav-menu :deep(.el-menu-item:hover) {
+  color: #2d3748;
+  background: #f7fafc;
+}
+
+.nav-menu :deep(.el-menu-item.is-active) {
+  color: #2d3748;
+  background: #edf2f7;
+  font-weight: 600;
+}
+
+.header-right :deep(.el-button--primary) {
+  background: #2d3748;
+  border: none;
+  padding: 9px 20px;
+  font-weight: 500;
+  border-radius: 6px;
+  transition: all 0.25s ease;
+}
+
+.header-right :deep(.el-button--primary:hover) {
+  background: #4a5568;
+  transform: translateY(-1px);
+}
+
+/* ============================================
+   主容器
+   ============================================ */
 .main-container {
   flex: 1;
-  max-width: 1400px;
+  max-width: 1280px;
   margin: 0 auto;
   width: 100%;
   overflow: hidden;
 }
 
-/* 主内容区 */
+/* ============================================
+   主内容区
+   ============================================ */
 .content-main {
   padding: 24px;
   overflow-y: auto;
   background: transparent;
 }
 
-/* 搜索区域 */
+/* ============================================
+   搜索区域
+   ============================================ */
 .search-wrapper {
   margin-bottom: 20px;
   display: flex;
@@ -963,43 +1285,109 @@ onMounted(async () => {
 }
 
 .search-input {
-  max-width: 600px;
+  max-width: 560px;
   width: 100%;
 }
 
-/* 筛选标签 */
+.search-input :deep(.el-input__wrapper) {
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  padding: 2px 4px 2px 16px;
+  border: 1px solid #e2e8f0;
+  transition: all 0.25s ease;
+}
+
+.search-input :deep(.el-input__wrapper:hover) {
+  border-color: #cbd5e0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.search-input :deep(.el-input__wrapper.is-focus) {
+  border-color: #a0aec0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.search-input :deep(.el-input__inner) {
+  font-size: 14px;
+  color: #2d3748;
+}
+
+.search-input :deep(.el-input-group__append) {
+  background: #2d3748;
+  border: none;
+  border-radius: 0 6px 6px 0;
+  padding: 0 20px;
+}
+
+.search-input :deep(.el-input-group__append .el-button) {
+  color: #fff;
+}
+
+/* ============================================
+   筛选标签
+   ============================================ */
 .filter-tags {
   display: flex;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 20px;
   flex-wrap: wrap;
 }
 
 .filter-tag {
   cursor: pointer;
-  transition: all 0.3s;
+  transition: all 0.2s ease;
+  border-radius: 6px;
+  padding: 5px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #4a5568;
 }
 
 .filter-tag:hover {
-  transform: translateY(-2px);
+  border-color: #cbd5e0;
+  color: #2d3748;
+  background: #f7fafc;
 }
 
-/* 问题卡片 */
+.filter-tag.el-tag--primary {
+  background: #2d3748;
+  border-color: #2d3748;
+  color: #fff;
+}
+
+/* ============================================
+   文章卡片 - 简洁设计
+   ============================================ */
 .feed-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  transition: all 0.3s;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e8eaed;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: all 0.25s ease;
 }
 
 .feed-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border-color: #e2e8f0;
+}
+
+.feed-card :deep(.el-card__body) {
+  padding: 20px;
 }
 
 .feed-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+}
+
+.feed-header :deep(.el-avatar) {
+  border: 2px solid #f7fafc;
 }
 
 .author-info {
@@ -1009,71 +1397,75 @@ onMounted(async () => {
 .author-name {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
-  margin-bottom: 4px;
+  color: #2d3748;
+  margin-bottom: 2px;
 }
 
 .post-time {
   font-size: 12px;
-  color: #909399;
+  color: #a0aec0;
+}
+
+.follow-btn {
+  margin-left: auto;
+  border-radius: 16px;
+  font-size: 12px;
+  padding: 4px 12px;
+  height: auto;
+  font-weight: 500;
+}
+
+.follow-btn.el-button--primary {
+  background: #2d3748;
+  border-color: #2d3748;
+}
+
+.follow-btn.el-button--primary:hover {
+  background: #4a5568;
+  border-color: #4a5568;
+}
+
+.follow-btn.is-plain {
+  background: #f7fafc;
+  border-color: #e2e8f0;
+  color: #4a5568;
+}
+
+.follow-btn.is-plain:hover {
+  background: #edf2f7;
+  border-color: #cbd5e0;
+}
+
+.feed-header :deep(.el-tag--danger) {
+  background: #fed7d7;
+  border: none;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #c53030;
 }
 
 .feed-content {
   padding-left: 52px;
 }
 
-.question-title {
-  font-size: 18px;
-  font-weight: 600;
-  color: #303133;
-  margin: 0 0 12px 0;
-  cursor: pointer;
-  line-height: 1.5;
-  transition: color 0.3s;
-}
-
-.question-title:hover {
-  color: #409eff;
-}
-
 .article-title {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  color: #303133;
-  margin: 0 0 12px 0;
+  color: #2d3748;
+  margin: 0 0 10px 0;
   cursor: pointer;
   line-height: 1.5;
-  transition: color 0.3s;
+  transition: color 0.2s ease;
 }
 
 .article-title:hover {
-  color: #409eff;
-}
-
-.answer-summary {
-  margin-bottom: 16px;
-}
-
-.answer-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: normal;
-  line-height: 1.8;
-  word-break: break-word;
-  color: #606266;
-  font-size: 14px;
-}
-
-.answer-text.expanded {
-  -webkit-line-clamp: unset;
-  overflow: visible;
+  color: #4a5568;
 }
 
 .article-summary {
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .summary-text {
@@ -1083,9 +1475,9 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: normal;
-  line-height: 1.8;
+  line-height: 1.7;
   word-break: break-word;
-  color: #606266;
+  color: #4a5568;
   font-size: 14px;
 }
 
@@ -1094,22 +1486,40 @@ onMounted(async () => {
   overflow: visible;
 }
 
+.expand-btn {
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 6px;
+  color: #718096;
+}
+
+.expand-btn:hover {
+  color: #4a5568;
+}
+
 /* 文章标签 */
 .article-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 
 .article-tag {
   cursor: pointer;
-  transition: all 0.3s;
+  transition: all 0.2s ease;
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #f7fafc;
+  border: 1px solid #e2e8f0;
+  color: #4a5568;
 }
 
 .article-tag:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  background: #edf2f7;
+  border-color: #cbd5e0;
 }
 
 /* 操作栏 */
@@ -1117,59 +1527,95 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 12px;
-  border-top: 1px solid #f2f6fc;
+  padding-top: 14px;
+  border-top: 1px solid #f0f0f0;
 }
 
 .action-left {
   display: flex;
-  gap: 8px;
+  gap: 4px;
 }
 
 .action-btn {
   display: flex;
   align-items: center;
-  gap: 4px;
-  color: #909399;
-  padding: 4px 12px;
-  transition: all 0.3s;
+  gap: 5px;
+  color: #718096;
+  padding: 6px 12px;
+  transition: all 0.2s ease;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .action-btn:hover {
-  color: #409eff;
-  background: #ecf5ff;
+  color: #4a5568;
+  background: #f7fafc;
 }
 
 .action-btn.is-active {
-  color: #409eff;
+  color: #2d3748;
+  background: #edf2f7;
 }
 
 .like-btn.is-active {
-  color: #f56c6c;
+  color: #e53e3e;
+  background: #fed7d7;
 }
 
-/* 侧边栏 */
+.action-right :deep(.el-tag) {
+  background: #f7fafc;
+  border: none;
+  color: #a0aec0;
+  font-size: 12px;
+  border-radius: 4px;
+  padding: 3px 10px;
+}
+
+/* ============================================
+   侧边栏
+   ============================================ */
 .sidebar {
   padding: 24px 16px;
   background: transparent;
   overflow-y: auto;
 }
 
-.sidebar-card {
+.sidebar-card,
+.user-card {
   margin-bottom: 16px;
-  border-radius: 8px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e8eaed;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: all 0.25s ease;
+}
+
+.sidebar-card:hover,
+.user-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.sidebar-card :deep(.el-card__header),
+.user-card :deep(.el-card__header) {
+  padding: 14px 18px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.sidebar-card :deep(.el-card__body),
+.user-card :deep(.el-card__body) {
+  padding: 18px;
 }
 
 /* 用户卡片 */
-.user-card {
-  margin-bottom: 16px;
-  border-radius: 8px;
-}
-
 .user-profile {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+}
+
+.user-profile :deep(.el-avatar) {
+  border: 2px solid #f7fafc;
 }
 
 .user-info {
@@ -1179,48 +1625,60 @@ onMounted(async () => {
 .username {
   font-size: 16px;
   font-weight: 600;
-  color: #303133;
-  margin-bottom: 4px;
+  color: #2d3748;
+  margin-bottom: 2px;
 }
 
 .user-desc {
-  font-size: 12px;
-  color: #909399;
+  font-size: 13px;
+  color: #a0aec0;
 }
 
 .user-stats {
   display: flex;
   justify-content: space-around;
+  padding: 6px 0;
 }
 
 .stat-item {
   text-align: center;
   cursor: pointer;
-  transition: all 0.3s;
-  padding: 8px;
-  border-radius: 4px;
+  transition: all 0.2s ease;
+  padding: 8px 14px;
+  border-radius: 8px;
 }
 
 .stat-item:hover {
-  background: #f5f7fa;
-  transform: translateY(-2px);
+  background: #f7fafc;
 }
 
 .stat-value {
   font-size: 18px;
-  font-weight: 600;
-  color: #409eff;
-  margin-bottom: 4px;
+  font-weight: 700;
+  color: #2d3748;
+  margin-bottom: 2px;
 }
 
 .stat-label {
   font-size: 12px;
-  color: #909399;
+  color: #a0aec0;
+  font-weight: 500;
 }
 
-/* 用户操作按钮 */
 .user-actions {
-  padding-top: 8px;
+  padding-top: 6px;
+}
+
+.user-actions :deep(.el-button--primary) {
+  background: #2d3748;
+  border: none;
+  border-radius: 6px;
+  font-weight: 500;
+  transition: all 0.25s ease;
+}
+
+.user-actions :deep(.el-button--primary:hover) {
+  background: #4a5568;
 }
 
 /* 卡片头部 */
@@ -1230,7 +1688,12 @@ onMounted(async () => {
   gap: 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: #2d3748;
+}
+
+.card-header :deep(.el-icon) {
+  color: #4a5568;
+  font-size: 16px;
 }
 
 /* 热门标签 */
@@ -1242,19 +1705,27 @@ onMounted(async () => {
 
 .hot-tag {
   cursor: pointer;
-  transition: all 0.3s;
+  transition: all 0.2s ease;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  background: #f7fafc;
+  border: 1px solid #e2e8f0;
+  color: #4a5568;
 }
 
 .hot-tag:hover {
-  transform: scale(1.05);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  background: #edf2f7;
+  border-color: #cbd5e0;
+  color: #2d3748;
 }
 
 /* 推荐列表 */
 .recommend-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 .recommend-item {
@@ -1264,11 +1735,15 @@ onMounted(async () => {
   gap: 12px;
   padding: 12px;
   border-radius: 8px;
-  transition: all 0.3s;
+  transition: all 0.2s ease;
 }
 
 .recommend-item:hover {
-  background: #f5f7fa;
+  background: #f7fafc;
+}
+
+.recommend-item :deep(.el-avatar) {
+  border: 2px solid #f7fafc;
 }
 
 .recommend-info {
@@ -1279,8 +1754,8 @@ onMounted(async () => {
 .recommend-name {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
-  margin-bottom: 4px;
+  color: #2d3748;
+  margin-bottom: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1288,18 +1763,76 @@ onMounted(async () => {
 
 .recommend-desc {
   font-size: 12px;
-  color: #909399;
+  color: #a0aec0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 评论对话框内容区样式 */
-.comment-dialog :deep(.el-dialog__body) {
-  padding: 20px;
+.recommend-item :deep(.el-button) {
+  border-radius: 4px;
+  font-weight: 500;
+  transition: all 0.2s ease;
 }
 
-/* 使用表格单元格方法强制对齐头像和文字 */
+.recommend-item :deep(.el-button--primary) {
+  background: #2d3748;
+  border: none;
+}
+
+.recommend-item :deep(.el-button--primary:hover) {
+  background: #4a5568;
+}
+
+/* ============================================
+   评论对话框
+   ============================================ */
+.comment-dialog :deep(.el-dialog) {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15);
+}
+
+.comment-dialog :deep(.el-dialog__header) {
+  background: #ffffff;
+  padding: 18px 22px;
+  margin-right: 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.comment-dialog :deep(.el-dialog__title) {
+  color: #2d3748;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.comment-dialog :deep(.el-dialog__headerbtn .el-dialog__close) {
+  color: #a0aec0;
+}
+
+.comment-dialog :deep(.el-dialog__headerbtn:hover .el-dialog__close) {
+  color: #4a5568;
+}
+
+.comment-dialog :deep(.el-dialog__body) {
+  padding: 22px;
+  background: #fafafa;
+}
+
+/* 评论列表 */
+.comments-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.comment-item {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 10px;
+  border: 1px solid #f0f0f0;
+}
+
 .comment-row {
   display: table;
   table-layout: fixed;
@@ -1309,7 +1842,8 @@ onMounted(async () => {
 .avatar-cell {
   display: table-cell;
   vertical-align: top;
-  padding-right: 8px; /* 头像与文字间距 */
+  padding-right: 12px;
+  width: 40px;
 }
 
 .content-cell {
@@ -1317,34 +1851,75 @@ onMounted(async () => {
   vertical-align: top;
 }
 
-/* 重置头像默认样式以确保对齐 */
 .avatar-cell :deep(.el-avatar) {
   margin: 0 !important;
   padding: 0 !important;
   vertical-align: top;
+  border: 2px solid #f7fafc;
 }
 
-/* 关注/粉丝列表样式 */
+.post-comment {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 18px;
+  border: 1px solid #f0f0f0;
+}
+
+.post-comment :deep(.el-textarea__inner) {
+  border-radius: 8px;
+  border-color: #e2e8f0;
+  transition: all 0.2s ease;
+}
+
+.post-comment :deep(.el-textarea__inner:focus) {
+  border-color: #a0aec0;
+  box-shadow: 0 0 0 3px rgba(160, 174, 192, 0.1);
+}
+
+.post-comment :deep(.el-button--primary) {
+  background: #2d3748;
+  border: none;
+  border-radius: 6px;
+  padding: 9px 20px;
+  font-weight: 500;
+}
+
+.post-comment :deep(.el-button--primary:hover) {
+  background: #4a5568;
+}
+
+/* ============================================
+   关注/粉丝列表样式
+   ============================================ */
 .follow-list {
-  max-height: 500px;
+  max-height: 480px;
   overflow-y: auto;
+  padding: 6px;
 }
 
 .follow-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-bottom: 1px solid #f2f6fc;
-  transition: all 0.3s;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  margin-bottom: 6px;
+  transition: all 0.2s ease;
+  background: #ffffff;
+  border: 1px solid #f0f0f0;
 }
 
 .follow-item:last-child {
-  border-bottom: none;
+  margin-bottom: 0;
 }
 
 .follow-item:hover {
-  background: #f5f7fa;
+  background: #f7fafc;
+  border-color: #e2e8f0;
+}
+
+.follow-item :deep(.el-avatar) {
+  border: 2px solid #f7fafc;
 }
 
 .follow-info {
@@ -1355,8 +1930,8 @@ onMounted(async () => {
 .follow-name {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
-  margin-bottom: 4px;
+  color: #2d3748;
+  margin-bottom: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1364,22 +1939,163 @@ onMounted(async () => {
 
 .follow-desc {
   font-size: 13px;
-  color: #909399;
+  color: #a0aec0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 文章链接样式 */
+.follow-item :deep(.el-button) {
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.follow-item :deep(.el-button--primary) {
+  background: #2d3748;
+  border: none;
+}
+
+.follow-item :deep(.el-button--primary:hover) {
+  background: #4a5568;
+}
+
+/* ============================================
+   获赞记录对话框
+   ============================================ */
+:deep(.el-dialog) {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15);
+}
+
+:deep(.el-dialog__header) {
+  background: #ffffff;
+  padding: 18px 22px;
+  margin-right: 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+:deep(.el-dialog__title) {
+  color: #2d3748;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+:deep(.el-dialog__headerbtn .el-dialog__close) {
+  color: #a0aec0;
+}
+
+:deep(.el-dialog__headerbtn:hover .el-dialog__close) {
+  color: #4a5568;
+}
+
+:deep(.el-dialog__body) {
+  padding: 22px;
+}
+
+:deep(.el-table) {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+:deep(.el-table th) {
+  background: #f7fafc;
+  font-weight: 600;
+  color: #2d3748;
+}
+
 .article-link {
-  color: #409eff;
+  color: #2d3748;
   cursor: pointer;
-  transition: color 0.3s;
+  transition: color 0.2s ease;
+  font-weight: 500;
 }
 
 .article-link:hover {
-  color: #66b1ff;
+  color: #4a5568;
   text-decoration: underline;
+}
+
+/* ============================================
+   加载更多
+   ============================================ */
+.loading-wrapper {
+  padding: 20px 0;
+}
+
+.mt-4 {
+  margin-top: 16px;
+}
+
+.empty-follow-state {
+  padding: 60px 20px;
+  text-align: center;
+}
+
+.empty-follow-state :deep(.el-button--primary) {
+  margin-top: 16px;
+  background: #2d3748;
+  border-color: #2d3748;
+  border-radius: 6px;
+}
+
+.load-more-wrapper {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+.load-more-btn {
+  padding: 10px 32px;
+  border-radius: 6px;
+  font-weight: 500;
+  color: #4a5568;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  transition: all 0.25s ease;
+}
+
+.load-more-btn:hover {
+  border-color: #cbd5e0;
+  background: #f7fafc;
+  color: #2d3748;
+}
+
+.no-more {
+  color: #a0aec0;
+  font-size: 14px;
+}
+
+/* ============================================
+   滚动条
+   ============================================ */
+.content-main::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar,
+.comments-list::-webkit-scrollbar,
+.follow-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.content-main::-webkit-scrollbar-track,
+.sidebar::-webkit-scrollbar-track,
+.comments-list::-webkit-scrollbar-track,
+.follow-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.content-main::-webkit-scrollbar-thumb,
+.sidebar::-webkit-scrollbar-thumb,
+.comments-list::-webkit-scrollbar-thumb,
+.follow-list::-webkit-scrollbar-thumb {
+  background: #e2e8f0;
+  border-radius: 3px;
+}
+
+.content-main::-webkit-scrollbar-thumb:hover,
+.sidebar::-webkit-scrollbar-thumb:hover,
+.comments-list::-webkit-scrollbar-thumb:hover,
+.follow-list::-webkit-scrollbar-thumb:hover {
+  background: #cbd5e0;
 }
 </style>
 
