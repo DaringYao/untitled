@@ -127,6 +127,23 @@ const router = createRouter({
     routes,
 });
 
+// 检查路由及其父路由是否需要认证
+const requiresAuth = (route) => {
+    // 检查当前路由
+    if (route.meta.requiresAuth === true) return true;
+    if (route.meta.requiresAuth === false) return false;
+    // 检查父路由（matched 数组从父到子排列）
+    if (route.matched && route.matched.length > 0) {
+        // 从父路由开始检查
+        for (const record of route.matched) {
+            if (record.meta && record.meta.requiresAuth === true) return true;
+            if (record.meta && record.meta.requiresAuth === false) return false;
+        }
+    }
+    // 默认需要认证
+    return true;
+};
+
 // 路由守卫 - 登录验证
 router.beforeEach((to, from, next) => {
     // 设置页面标题
@@ -135,8 +152,10 @@ router.beforeEach((to, from, next) => {
     // 获取 token
     const token = localStorage.getItem('token');
     
-    // 如果路由需要认证
-    if (to.meta.requiresAuth !== false) {
+    // 检查路由是否需要认证（包含父路由）
+    const needAuth = requiresAuth(to);
+    
+    if (needAuth) {
         if (!token) {
             // 未登录，重定向到登录页
             ElMessage.warning('请先登录');
