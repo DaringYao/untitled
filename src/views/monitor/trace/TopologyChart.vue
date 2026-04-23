@@ -24,7 +24,28 @@
       <div class="legend-item"><span class="dot" style="background: #52c41a;"></span> 正常</div>
       <div class="legend-item"><span class="dot" style="background: #faad14;"></span> 告警</div>
       <div class="legend-item"><span class="dot" style="background: #f5222d;"></span> 异常</div>
-      <div class="legend-item"><span class="dot" style="background: #1890ff;"></span> 入口网关</div>
+      <div class="legend-divider"></div>
+      <div class="legend-title">节点类型</div>
+      <div class="legend-item">
+        <span class="shape-circle"></span>
+        <span>网关</span>
+      </div>
+      <div class="legend-item">
+        <span class="shape-rect"></span>
+        <span>微服务</span>
+      </div>
+      <div class="legend-item">
+        <span class="shape-db"></span>
+        <span>数据库</span>
+      </div>
+      <div class="legend-item">
+        <span class="shape-ellipse"></span>
+        <span>缓存</span>
+      </div>
+      <div class="legend-item">
+        <span class="shape-diamond"></span>
+        <span>消息队列</span>
+      </div>
     </div>
   </div>
 </template>
@@ -32,7 +53,7 @@
 <script setup>
 import { ref, shallowRef, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { Graph, register, ExtensionCategory } from '@antv/g6';
-import { ZoomIn, ZoomOut, FullScreen } from '@element-plus/icons-vue';
+import {FullScreen, ZoomIn, ZoomOut} from '@element-plus/icons-vue';
 
 // ============== 状态颜色配置 ==============
 const STATUS_COLORS = {
@@ -42,16 +63,55 @@ const STATUS_COLORS = {
   gateway: '#1890ff',
 };
 
-// ============== 节点图标配置 ==============
-const NODE_ICONS = {
-  gateway: '\ue6a7',  // 网关图标
-  service: '\ue8b7',  // 微服务图标 (service)
-  database: '\ue62e',  // 数据库图标 (coin)
-  cache: '\ue6db',     // 缓存图标 (box)
-  mq: '\ue60d',        // 消息队列图标 (message)
+// ============== 获取节点形状 ==============
+const getNodeShape = (type) => {
+  switch (type) {
+    case 'database': return 'rect';      // 数据库
+    case 'cache': return 'ellipse';       // 缓存用椭圆
+    case 'mq': return 'diamond';         // 消息队列用菱形
+    case 'gateway': return 'circle';       // 网关用圆形
+    case 'service': return 'rect';         // 微服务用圆角矩形
+    default: return 'rect';               // 默认圆角矩形
+  }
+}
+
+// ============== 获取节点大小 ==============
+const getNodeSize = (type) => {
+  switch (type) {
+    case 'database': return [50, 40];    // 数据库：宽50高40
+    case 'cache': return [45, 35];        // 缓存：宽45高35
+    case 'mq': return [45, 45];           // 消息队列：菱形45
+    case 'gateway': return 50;             // 网关：圆形直径50
+    case 'service':
+    default: return [60, 40];             // 微服务：宽60高40
+  }
+}
+
+// ============== 本地SVG图标路径 ==============
+const LOCAL_SVG_ICONS = {
+  gateway: '/svg/spring-logo_svgstack_com_31401776971627.svg',      // 网关-Spring
+  service: '/svg/spring-logo_svgstack_com_31401776971627.svg',        // 微服务-Spring
+  database: '/svg/data-icon_svgstack_com_11161776971770.svg',        // 数据库
+  cache: '/svg/data-icon_svgstack_com_11161776971770.svg',           // 缓存(暂无专用)
+  mq: '/svg/data-icon_svgstack_com_11161776971770.svg',               // 消息队列(暂无专用)
 };
 
-const getNodeIcon = (type) => NODE_ICONS[type] || NODE_ICONS.service;
+// ============== 获取节点图标 ==============
+const getNodeIconUrl = (type) => {
+  return LOCAL_SVG_ICONS[type] || null;
+};
+
+// ============== 获取节点类型标签 ==============
+const getNodeTypeLabel = (type) => {
+  const labels = {
+    gateway: '网关',
+    service: '服务',
+    database: '数据库',
+    cache: '缓存',
+    mq: '消息',
+  };
+  return labels[type] || '';
+};
 
 // ============== 模拟微服务拓扑数据 ==============
 const topologyData = {
@@ -111,8 +171,21 @@ const getLayoutConfig = (type) => {
 
 // ============== 获取节点颜色 ==============
 const getNodeColor = (data) => {
-  if (data.type === 'gateway') return STATUS_COLORS.gateway;
-  return STATUS_COLORS[data.status] || STATUS_COLORS.healthy;
+  const statusColor = STATUS_COLORS[data.status] || STATUS_COLORS.healthy;
+  // 根据节点类型添加不同的色调
+  const typeBaseColors = {
+    gateway: '#1890ff',   // 蓝色 - 网关
+    service: '#52c41a',   // 绿色 - 微服务
+    database: '#722ed1',  // 紫色 - 数据库
+    cache: '#eb2f96',     // 粉色 - 缓存
+    mq: '#fa8c16',        // 橙色 - 消息队列
+  };
+  const baseColor = typeBaseColors[data.type] || typeBaseColors.service;
+  
+  // 根据状态调整颜色（异常状态用红色边框）
+  if (data.status === 'error') return '#f5222d';
+  if (data.status === 'warning') return '#faad14';
+  return baseColor;
 };
 
 // ============== 获取边颜色 ==============
@@ -151,12 +224,14 @@ const showNodeTooltip = (event, nodeData) => {
   const el = createTooltipEl();
   const data = nodeData.data || {};
   const statusColor = getNodeColor(data);
+  const typeLabel = getNodeTypeLabel(data.type);
   
   el.innerHTML = `
     <div style="font-weight: bold; font-size: 14px; margin-bottom: 8px; color: #fff;">
       ${data.label || nodeData.id}
     </div>
     <div style="display: grid; grid-template-columns: auto auto; gap: 4px 16px;">
+      <span style="color: #999;">类型:</span><span>${typeLabel}</span>
       <span style="color: #999;">QPS:</span><span>${data.qps || 0}</span>
       <span style="color: #999;">延迟:</span><span>${data.latency || 0}ms</span>
       <span style="color: #999;">错误率:</span><span style="color: ${data.errorRate > 1 ? '#f5222d' : '#52c41a'};">${data.errorRate || 0}%</span>
@@ -218,29 +293,18 @@ const initGraph = () => {
     node: {
       type: 'circle',
       style: {
-        size: (d) => d.data?.type === 'gateway' ? 55 : 45,
-        fill: (d) => getNodeColor(d.data || {}),
-        stroke: '#fff',
-        lineWidth: 2,
-        shadowColor: 'rgba(0,0,0,0.2)',
-        shadowBlur: 10,
+        size: 44,
+        fill: 'transparent',
+        stroke: 'transparent',
+        iconSrc: (d) => getNodeIconUrl(d.data?.type) || '',
+        iconWidth: 40,
+        iconHeight: 40,
         labelText: (d) => d.data?.label || d.id,
         labelFill: '#333',
-        labelFontSize: 11,
+        labelFontSize: 12,
         labelFontWeight: 500,
         labelPlacement: 'bottom',
-        labelOffsetY: 8,
-      },
-      icon: {
-        type: 'text',
-        style: {
-          fontFamily: 'element-icons',
-          textAlign: 'center',
-          textBaseline: 'middle',
-          fontSize: (d) => d.data?.type === 'gateway' ? 26 : 20,
-          fill: '#fff',
-          text: (d) => getNodeIcon(d.data?.type),
-        },
+        labelOffsetY: 6,
       },
     },
     edge: {
@@ -249,7 +313,7 @@ const initGraph = () => {
         lineWidth: (d) => Math.max(1, Math.min(4, (d.data?.calls || 100) / 500)),
         endArrow: true,
         endArrowSize: 8,
-        lineDash: (d) => (d.data?.errorRate > 1 ? [5, 5] : undefined),
+        lineDash: (d) => (d.data?.errorRate > 1 ? [5, 5] : [8, 4]),
       },
     },
     behaviors: [
@@ -284,7 +348,21 @@ const initGraph = () => {
     graph.fitCenter();
   });
 
-  graph.render();
+  // 动态流动效果
+  graph.render().then(() => {
+    let offset = 0;
+    const animateEdges = () => {
+      graph.getAllEdgesData().forEach((edge) => {
+        graph.updateEdgeData([{
+          id: edge.id,
+          style: { lineDashOffset: offset }
+        }]);
+      });
+      offset = (offset + 1) % 12;
+      requestAnimationFrame(animateEdges);
+    };
+    animateEdges();
+  });
   graphInstance.value = graph;
 };
 
@@ -311,19 +389,6 @@ const handleResize = () => {
 
 // ============== 生命周期 ==============
 onMounted(() => {
-  // 加载 Element Plus 图标字体
-  const style = document.createElement('style');
-  style.innerHTML = `
-    @font-face {
-      font-family: 'element-icons';
-      src: url('//at.alicdn.com/t/c/font_535317_3wbq0v43co6.woff2?t=1689571084684') format('woff2');
-      font-weight: normal;
-      font-style: normal;
-      font-display: block;
-    }
-  `;
-  document.head.appendChild(style);
-  
   nextTick(() => setTimeout(initGraph, 150));
   window.addEventListener('resize', handleResize);
 });
@@ -403,5 +468,47 @@ onBeforeUnmount(() => {
   width: 10px;
   height: 10px;
   border-radius: 50%;
+}
+
+.legend-divider {
+  height: 1px;
+  background: #e4e7ed;
+  margin: 8px 0;
+}
+
+/* 节点类型形状 */
+.legend-item .shape-circle {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #1890ff;
+}
+
+.legend-item .shape-rect {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  background: #52c41a;
+}
+
+.legend-item .shape-db {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  background: #722ed1;
+}
+
+.legend-item .shape-ellipse {
+  width: 14px;
+  height: 10px;
+  border-radius: 50%;
+  background: #eb2f96;
+}
+
+.legend-item .shape-diamond {
+  width: 12px;
+  height: 12px;
+  background: #fa8c16;
+  transform: rotate(45deg);
 }
 </style>
