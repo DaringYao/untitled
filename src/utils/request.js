@@ -23,7 +23,8 @@ const refreshToken = async () => {
     }
     
     try {
-        const response = await axios.post(
+        // 使用 service 实例，会经过响应拦截器处理
+        const response = await service.post(
             '/api/auth/refresh',
             null,
             {
@@ -32,7 +33,8 @@ const refreshToken = async () => {
                 }
             }
         )
-        return response.data
+        // 响应拦截器已经返回了 data
+        return response
     } catch (error) {
         return null
     }
@@ -57,8 +59,24 @@ service.interceptors.request.use(
 // 响应拦截器
 service.interceptors.response.use(
     response => {
-        // 直接返回响应，由导出方法统一处理data
-        return response
+        // 后端返回格式：{ code: 200, message: 'success', data: {...} }
+        const res = response.data
+        
+        // 判断业务状态码
+        if (res.code === 200) {
+            // 成功，返回 data 字段
+            return res.data
+        } else {
+            // 业务错误
+            // 登录接口不在这里显示错误，让登录页面自己处理
+            const isLoginRequest = response.config.url.includes('/api/auth/login')
+            
+            if (!isLoginRequest) {
+                ElMessage.error(res.message || '请求失败')
+            }
+            
+            return Promise.reject(new Error(res.message || '请求失败'))
+        }
     },
     async error => {
         console.error('响应错误:', error)
@@ -145,17 +163,27 @@ service.interceptors.response.use(
     }
 )
 
-export default {
-    get(url, params = {}) {
-        return service.get(url, { params }).then(res => res.data)
-    },
-    post(url, data = {}, config = {}) {
-        return service.post(url, data, config).then(res => res.data)
-    },
-    put(url, data = {}) {
-        return service.put(url, data).then(res => res.data)
-    },
-    delete(url) {
-        return service.delete(url).then(res => res.data)
-    }
+// 创建一个可以直接调用的函数
+const request = (config) => {
+    return service(config)
 }
+
+// 添加便捷方法
+// 注意：响应拦截器已经返回了 res.data，这里直接返回即可
+request.get = (url, params = {}) => {
+    return service.get(url, { params })
+}
+
+request.post = (url, data = {}, cfg = {}) => {
+    return service.post(url, data, cfg)
+}
+
+request.put = (url, data = {}, cfg = {}) => {
+    return service.put(url, data, cfg)
+}
+
+request.delete = (url) => {
+    return service.delete(url)
+}
+
+export default request

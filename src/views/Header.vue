@@ -111,7 +111,7 @@
             </el-dropdown-item>
             <el-dropdown-item command="settings">
               <el-icon><Setting /></el-icon>
-              账户设置
+              系统设置
             </el-dropdown-item>
             <el-dropdown-item command="theme">
               <el-icon><Sunny /></el-icon>
@@ -189,11 +189,12 @@
   </el-drawer>
 </template>
 
-<script>
+<script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { logout, clearAuthState } from '@/api/auth'
+import { logout } from '@/api/auth'
+import { useAuthStore } from '@/store/modules/auth'
 import { 
   OfficeBuilding, 
   UserFilled, 
@@ -222,231 +223,170 @@ import {
   Setting
 } from "@element-plus/icons-vue"
 
-export default {
-  components: { 
-    OfficeBuilding, 
-    UserFilled, 
-    User, 
-    SwitchButton, 
-    ArrowDown,
-    HomeFilled,
-    Files,
-    DataAnalysis,
-    EditPen,
-    Grid,
-    Monitor,
-    Search,
-    Bell,
-    Plus,
-    Sunny,
-    QuestionFilled,
-    ChatDotRound,
-    WarningFilled,
-    SuccessFilled,
-    InfoFilled,
-    Message,
-    Reading,
-    TrendCharts,
-    DataBoard,
-    Setting
+const router = useRouter()
+const authStore = useAuthStore()
+const searchKeyword = ref('')
+const notificationDrawer = ref(false)
+const notificationTab = ref('all')
+const hasNewMessage = ref(true)
+
+// 用户信息 - 从 Store 获取
+const userInfo = computed(() => ({
+  username: authStore.username || 'guest',
+  name: authStore.displayName || '访客',
+  avatar: authStore.userInfo?.avatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
+  role: authStore.roles[0] || 'user'
+}))
+
+// 通知数据
+const notifications = ref([
+  {
+    id: 1,
+    type: 'success',
+    title: '知识发布成功',
+    desc: '您的知识《Vue 3 最佳实践》已成功发布',
+    time: '5分钟前',
+    read: false
   },
-  setup() {
-    const router = useRouter()
-    const searchKeyword = ref('')
-    const notificationDrawer = ref(false)
-    const notificationTab = ref('all')
-    const hasNewMessage = ref(true)
-    
-    // 用户信息
-    const userInfo = ref({
-      username: 'guest',
-      name: '访客',
-      avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-      role: 'user'
-    })
-    
-    // 通知数据
-    const notifications = ref([
-      {
-        id: 1,
-        type: 'success',
-        title: '知识发布成功',
-        desc: '您的知识《Vue 3 最佳实践》已成功发布',
-        time: '5分钟前',
-        read: false
-      },
-      {
-        id: 2,
-        type: 'info',
-        title: '系统通知',
-        desc: '系统将于今晚23:00进行维护，预计1小时',
-        time: '1小时前',
-        read: false
-      },
-      {
-        id: 3,
-        type: 'warning',
-        title: '权限变更',
-        desc: '您的账户权限已更新，请注意查看',
-        time: '2小时前',
-        read: true
-      },
-      {
-        id: 4,
-        type: 'message',
-        title: '收到新评论',
-        desc: '用户「张三」评论了您的文章',
-        time: '3小时前',
-        read: true
-      }
-    ])
-    
-    // 未读通知数量
-    const notificationCount = computed(() => {
-      return notifications.value.filter(n => !n.read).length
-    })
-    
-    // 未读通知列表
-    const unreadNotifications = computed(() => {
-      return notifications.value.filter(n => !n.read)
-    })
-    
-    // 加载用户信息
-    onMounted(() => {
-      const savedUserInfo = localStorage.getItem('userInfo')
-      if (savedUserInfo) {
-        const parsed = JSON.parse(savedUserInfo)
-        // 适配登录时存储的格式
-        userInfo.value = {
-          username: parsed.username || 'guest',
-          name: parsed.username || '访客',
-          avatar: parsed.avatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
-          role: parsed.roles && parsed.roles.length > 0 ? parsed.roles[0] : 'user',
-          email: parsed.email,
-          phone: parsed.phone
-        }
-      }
-    })
-
-    const handleSelect = (key) => {
-      router.push(key)
-    }
-    
-    // 获取角色标签
-    const getRoleLabel = (role) => {
-      const roleMap = {
-        admin: '管理员',
-        user: '普通用户',
-        vip: 'VIP用户'
-      }
-      return roleMap[role] || '访客'
-    }
-    
-    // 获取通知图标
-    const getNotificationIcon = (type) => {
-      const iconMap = {
-        success: 'SuccessFilled',
-        warning: 'WarningFilled',
-        info: 'InfoFilled',
-        message: 'Message'
-      }
-      return iconMap[type] || 'InfoFilled'
-    }
-    
-    // 搜索处理
-    const handleSearch = () => {
-      if (searchKeyword.value.trim()) {
-        ElMessage.success(`搜索: ${searchKeyword.value}`)
-        // TODO: 实现搜索功能
-      }
-    }
-    
-    // 通知处理
-    const handleNotification = () => {
-      notificationDrawer.value = true
-    }
-    
-    // 标记全部已读
-    const markAllAsRead = () => {
-      notifications.value.forEach(n => n.read = true)
-      ElMessage.success('已全部标记为已读')
-    }
-    
-    // 新建知识
-    const handleCreate = () => {
-      router.push('/knowledge/manage')
-      ElMessage.success('跳转到知识管理页面')
-    }
-    
-    // 处理下拉菜单命令
-    const handleCommand = (command) => {
-      switch (command) {
-        case 'profile':
-          ElMessage.info('个人中心功能开发中')
-          break
-        case 'mypage':
-          router.push('/readme')
-          break
-        case 'settings':
-          ElMessage.info('设置功能开发中')
-          break
-        case 'theme':
-          ElMessage.info('主题切换功能开发中')
-          break
-        case 'help':
-          ElMessage.info('帮助中心功能开发中')
-          break
-        case 'feedback':
-          ElMessage.info('意见反馈功能开发中')
-          break
-        case 'logout':
-          handleLogout()
-          break
-      }
-    }
-    
-    // 退出登录
-    const handleLogout = () => {
-      ElMessageBox.confirm('确定要退出登录吗？', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(async () => {
-        try {
-          // 调用后端登出接口
-          await logout()
-        } catch (error) {
-          console.log('登出接口调用异常', error)
-        } finally {
-          // 无论接口是否成功，都清除本地状态
-          clearAuthState()
-          ElMessage.success('退出成功')
-          router.push('/login')
-        }
-      }).catch(() => {
-        // 取消退出
-      })
-    }
-
-    return {
-      handleSelect,
-      userInfo,
-      handleCommand,
-      searchKeyword,
-      handleSearch,
-      notificationCount,
-      notificationDrawer,
-      notificationTab,
-      notifications,
-      unreadNotifications,
-      handleNotification,
-      markAllAsRead,
-      handleCreate,
-      hasNewMessage,
-      getRoleLabel,
-      getNotificationIcon
-    }
+  {
+    id: 2,
+    type: 'info',
+    title: '系统通知',
+    desc: '系统将于今晚23:00进行维护，预计1小时',
+    time: '1小时前',
+    read: false
+  },
+  {
+    id: 3,
+    type: 'warning',
+    title: '权限变更',
+    desc: '您的账户权限已更新，请注意查看',
+    time: '2小时前',
+    read: true
+  },
+  {
+    id: 4,
+    type: 'message',
+    title: '收到新评论',
+    desc: '用户「张三」评论了您的文章',
+    time: '3小时前',
+    read: true
   }
+])
+
+// 未读通知数量
+const notificationCount = computed(() => {
+  return notifications.value.filter(n => !n.read).length
+})
+
+// 未读通知列表
+const unreadNotifications = computed(() => {
+  return notifications.value.filter(n => !n.read)
+})
+
+// 加载用户信息
+onMounted(() => {
+  console.log('当前用户:', authStore.userInfo)
+})
+
+const handleSelect = (key) => {
+  router.push(key)
+}
+
+// 获取角色标签
+const getRoleLabel = (role) => {
+  const roleMap = {
+    admin: '管理员',
+    user: '普通用户',
+    vip: 'VIP用户'
+  }
+  return roleMap[role] || '访客'
+}
+
+// 获取通知图标
+const getNotificationIcon = (type) => {
+  const iconMap = {
+    success: 'SuccessFilled',
+    warning: 'WarningFilled',
+    info: 'InfoFilled',
+    message: 'Message'
+  }
+  return iconMap[type] || 'InfoFilled'
+}
+
+// 搜索处理
+const handleSearch = () => {
+  if (searchKeyword.value.trim()) {
+    ElMessage.success(`搜索: ${searchKeyword.value}`)
+    // TODO: 实现搜索功能
+  }
+}
+
+// 通知处理
+const handleNotification = () => {
+  notificationDrawer.value = true
+}
+
+// 标记全部已读
+const markAllAsRead = () => {
+  notifications.value.forEach(n => n.read = true)
+  ElMessage.success('已全部标记为已读')
+}
+
+// 新建知识
+const handleCreate = () => {
+  router.push('/knowledge/manage')
+  ElMessage.success('跳转到知识管理页面')
+}
+
+// 处理下拉菜单命令
+const handleCommand = (command) => {
+  switch (command) {
+    case 'profile':
+      ElMessage.info('个人中心功能开发中')
+      break
+    case 'mypage':
+      router.push('/readme')
+      break
+    case 'settings':
+      router.push('/system/settings')
+      break
+    case 'theme':
+      ElMessage.info('主题切换功能开发中')
+      break
+    case 'help':
+      ElMessage.info('帮助中心功能开发中')
+      break
+    case 'feedback':
+      ElMessage.info('意见反馈功能开发中')
+      break
+    case 'logout':
+      handleLogout()
+      break
+  }
+}
+
+// 退出登录
+const handleLogout = () => {
+  ElMessageBox.confirm('确定要退出登录吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    try {
+      // 调用后端登出接口
+      await logout()
+    } catch (error) {
+      console.log('登出接口调用异常', error)
+    } finally {
+      // 使用 Store 清除认证状态
+      authStore.logout()
+      ElMessage.success('退出成功')
+      router.push('/login')
+    }
+  }).catch(() => {
+    // 取消退出
+  })
 }
 </script>
 

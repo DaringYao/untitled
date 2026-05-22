@@ -1,6 +1,6 @@
 // router/index.js
 import {createRouter, createWebHistory} from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { useAuthStore } from '../store/modules/auth';
 
 // 导入页面组件
 import Home from '../views/Home.vue';
@@ -46,37 +46,37 @@ const routes = [
                 path: 'overview',
                 name: 'KnowledgeOverview',
                 component: () => import('../views/knowledge/Overview.vue'),
-                meta: { title: '概览', icon: 'DataAnalysis' }
+                meta: { title: '概览', icon: 'DataAnalysis', requiresAuth: true }
             },
             {
                 path: 'manage',
                 name: 'KnowledgeManage',
                 component: () => import('../views/knowledge/Manage.vue'),
-                meta: { title: '知识管理', icon: 'EditPen' }
+                meta: { title: '知识管理', icon: 'EditPen', requiresAuth: true }
             },
             {
                 path: 'category',
                 name: 'KnowledgeCategory',
                 component: () => import('../views/knowledge/Category.vue'),
-                meta: { title: '分类管理', icon: 'Grid' }
+                meta: { title: '分类管理', icon: 'Grid', requiresAuth: true }
             },
             {
                 path: 'comments',
                 name: 'KnowledgeComments',
                 component: () => import('../views/knowledge/Comments.vue'),
-                meta: { title: '评论审核', icon: 'ChatLineRound' }
+                meta: { title: '评论审核', icon: 'ChatLineRound', requiresAuth: true }
             },
             {
                 path: 'tags',
                 name: 'KnowledgeTags',
                 component: () => import('../views/knowledge/Tags.vue'),
-                meta: { title: '标签管理', icon: 'PriceTag' }
+                meta: { title: '标签管理', icon: 'PriceTag', requiresAuth: true }
             },
             {
                 path: 'edit/:id',
                 name: 'KnowledgeEdit',
                 component: () => import('../views/knowledge/Edit.vue'),
-                meta: { title: '编辑文章', hidden: true }
+                meta: { title: '编辑文章', hidden: true, requiresAuth: true }
             }
         ]
     },
@@ -91,13 +91,13 @@ const routes = [
                 path: 'trace',
                 name: 'Trace',
                 component: () => import('../views/monitor/TraceView.vue'),
-                meta: { title: '服务追踪', icon: 'TrendCharts' }
+                meta: { title: '服务追踪', icon: 'TrendCharts', requiresAuth: true }
             },
             {
                 path: 'metrics',
                 name: 'Metrics',
                 component: () => import('../views/monitor/BaseResource.vue'),
-                meta: { title: '基础资源', icon: 'DataBoard' }
+                meta: { title: '基础资源', icon: 'DataBoard', requiresAuth: true }
             }
         ]
     },
@@ -112,6 +112,63 @@ const routes = [
         name: 'Readme',
         component: () => import('../views/AboutMe.vue'),
         meta: { title: '我的', hidden: true, requiresAuth: true }
+    },
+    {
+        path: '/system',
+        name: 'System',
+        component: () => import('../views/ModuleLayout.vue'),
+        meta: { title: '系统管理', hidden: false, icon: 'Setting', requiresAuth: true },
+        redirect: '/system/user',
+        children: [
+            {
+                path: 'user',
+                name: 'SystemUser',
+                component: () => import('../views/system/User.vue'),
+                meta: { title: '用户管理', icon: 'User', requiresAuth: true }
+            },
+            {
+                path: 'dept',
+                name: 'SystemDept',
+                component: () => import('../views/system/Department.vue'),
+                meta: { title: '部门管理', icon: 'OfficeBuilding', requiresAuth: true }
+            },
+            {
+                path: 'post',
+                name: 'SystemPost',
+                component: () => import('../views/system/Post.vue'),
+                meta: { title: '岗位管理', icon: 'Postcard', requiresAuth: true }
+            },
+            {
+                path: 'menu',
+                name: 'SystemMenu',
+                component: () => import('../views/system/Menu.vue'),
+                meta: { title: '菜单管理', icon: 'Menu', requiresAuth: true }
+            },
+            {
+                path: 'settings',
+                name: 'SystemSettings',
+                component: () => import('../views/system/Settings.vue'),
+                meta: { title: '系统设置', icon: 'Tools', requiresAuth: true }
+            },
+            {
+                path: 'dict',
+                name: 'SystemDict',
+                component: () => import('../views/system/Dict.vue'),
+                meta: { title: '字典管理', icon: 'Notebook', requiresAuth: true }
+            },
+            {
+                path: 'login-log',
+                name: 'SystemLoginLog',
+                component: () => import('../views/system/LoginLog.vue'),
+                meta: { title: '登录日志', icon: 'Tickets', requiresAuth: true }
+            },
+            {
+                path: 'cache',
+                name: 'SystemCache',
+                component: () => import('../views/system/Cache.vue'),
+                meta: { title: '缓存管理', icon: 'Coin', requiresAuth: true }
+            }
+        ]
     },
     {
         path: '/:pathMatch(.*)*',
@@ -144,37 +201,37 @@ const requiresAuth = (route) => {
     return true;
 };
 
-// 路由守卫 - 登录验证
+// 路由守卫 - 登录验证和权限控制
 router.beforeEach((to, from, next) => {
     // 设置页面标题
     document.title = to.meta.title ? `${to.meta.title} - 知识管理系统` : '知识管理系统';
     
-    // 获取 token
-    const token = localStorage.getItem('token');
+    // 使用 Pinia Store 获取认证状态
+    const authStore = useAuthStore();
     
     // 检查路由是否需要认证（包含父路由）
     const needAuth = requiresAuth(to);
     
-    if (needAuth) {
-        if (!token) {
-            // 未登录，重定向到登录页
-            ElMessage.warning('请先登录');
+    if (to.path === '/login') {
+        // 访问登录页
+        if (authStore.isLoggedIn) {
+            next('/')
+        } else {
+            next()
+        }
+    } else if (needAuth) {
+        // 需要认证的路由
+        if (authStore.isLoggedIn) {
+            next()
+        } else {
             next({
                 path: '/login',
-                query: { redirect: to.fullPath } // 保存用户想要访问的页面
-            });
-        } else {
-            // 已登录，允许访问
-            next();
+                query: { redirect: to.fullPath }
+            })
         }
     } else {
-        // 不需要认证的页面
-        if (to.path === '/login' && token) {
-            // 已登录用户访问登录页，重定向到首页
-            next('/');
-        } else {
-            next();
-        }
+        // 不需要认证的路由，直接放行
+        next()
     }
 });
 

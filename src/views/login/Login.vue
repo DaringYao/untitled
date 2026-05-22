@@ -113,14 +113,16 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Document, DataAnalysis, Avatar } from '@element-plus/icons-vue'
 import { login } from '@/api/auth'
+import { useAuthStore } from '@/store/modules/auth'
 
 const router = useRouter()
 const route = useRoute()
+const authStore = useAuthStore()
 const formRef = ref(null)
 
 // 表单数据
@@ -160,24 +162,31 @@ const handleLogin = async () => {
       password: loginForm.password
     })
     
+    // 检查 token 是否存在
+    if (!response.accessToken) {
+      console.error('登录响应数据异常:', response)
+      ElMessage.error('登录响应数据异常')
+      return
+    }
+    
     // 登录成功
     ElMessage.success(response.message || '登录成功！')
     
-    // 存储用户信息到 localStorage（适配新的响应格式）
-    const userInfo = {
-      userId: response.userId,
-      username: response.username,
-      email: response.email,
-      phone: response.phone,
-      roles: response.roles || [],
-      accessToken: response.accessToken,
-      refreshToken: response.refreshToken,
-      tokenType: response.tokenType,
-      expiresIn: response.expiresIn
-    }
-    localStorage.setItem('userInfo', JSON.stringify(userInfo))
-    localStorage.setItem('token', response.accessToken)
-    localStorage.setItem('refreshToken', response.refreshToken)
+    // 使用 Store 管理认证状态
+    authStore.setAuth({
+      token: response.accessToken,
+      userInfo: {
+        userId: response.userId,
+        username: response.username,
+        email: response.email,
+        phone: response.phone,
+        roles: response.roles || [],
+        accessToken: response.accessToken,
+        refreshToken: response.refreshToken,
+        tokenType: response.tokenType,
+        expiresIn: response.expiresIn
+      }
+    })
     
     // 如果选择了记住密码
     if (rememberMe.value) {
@@ -196,22 +205,34 @@ const handleLogin = async () => {
   } catch (error) {
     loading.value = false
     
-    // 表单验证失败不显示错误提示
+    // 表单验证失败
     if (error === false || (error && !error.response)) {
-      console.log('表单验证未通过')
+      console.warn('⚠️ 表单验证未通过')
+      console.warn('错误对象:', error)
+      console.warn('登录表单数据:', loginForm)
+      
+      // 打印具体的验证错误
+      if (error && typeof error === 'object') {
+        console.warn('验证失败字段:', Object.keys(error))
+        Object.entries(error).forEach(([field, errors]) => {
+          console.warn(`${field} 的错误:`, errors)
+        })
+      }
+      
+      // Element Plus 的表单验证失败时：
+      // - 返回 false 或验证错误对象
+      // - 表单字段会自动显示红色的验证提示文字
+      // - 不需要手动显示 ElMessage
       return
     }
     
-    console.error('登录失败:', error)
+    console.error('❌ 登录失败:', error)
+    console.error('error.message:', error.message)
     
     // 显示错误信息
-    let errorMsg = '登录失败，请检查用户名和密码'
-    if (error.response?.data?.message) {
-      errorMsg = error.response.data.message
-    }
-    if (error.response?.data?.warning) {
-      errorMsg += `（${error.response.data.warning}）`
-    }
+    // error.message 就是后端返回的错误消息
+    let errorMsg = error.message || '登录失败，请检查用户名和密码'
+    
     ElMessage.error(errorMsg)
   }
 }

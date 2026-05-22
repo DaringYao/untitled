@@ -47,7 +47,13 @@ export default defineConfig(({ mode }) => {
             strictPort: false, // 如果端口被占用，自动尝试下一个可用端口
             open: true, // 自动打开浏览器
             // ✅ 关键配置：解决 history 模式直接访问 404
-            historyApiFallback: true,
+            historyApiFallback: {
+                rewrites: [
+                    { from: /^\/api\//, to: '/index.html' },
+                    { from: /^\/internal\//, to: '/index.html' },
+                    { from: /.*/, to: '/index.html' }
+                ]
+            },
             // 代理配置：解决跨域问题
             proxy: {
                 '/api': {
@@ -56,11 +62,6 @@ export default defineConfig(({ mode }) => {
                     secure: false
                 },
                 '/internal': {
-                    target: process.env.API_TARGET || 'http://127.0.0.1:18080',
-                    changeOrigin: true,
-                    secure: false
-                },
-                '/system': {
                     target: process.env.API_TARGET || 'http://127.0.0.1:18080',
                     changeOrigin: true,
                     secure: false
