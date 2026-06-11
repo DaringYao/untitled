@@ -38,15 +38,6 @@
       <span>定时任务</span>
     </el-menu-item>
     
-    <el-menu-item index="/system">
-      <el-icon><Setting /></el-icon>
-      <span>系统管理</span>
-    </el-menu-item>
-    
-    <el-menu-item index="/about">
-      <el-icon><OfficeBuilding /></el-icon>
-      <span>关于</span>
-    </el-menu-item>
     
     <div class="flex-spacer"></div>
     
@@ -115,25 +106,13 @@
               <el-icon><User /></el-icon>
               个人中心
             </el-dropdown-item>
-            <el-dropdown-item command="mypage">
-              <el-icon><Reading /></el-icon>
-              我的页面
-            </el-dropdown-item>
             <el-dropdown-item command="settings">
               <el-icon><Setting /></el-icon>
               系统设置
             </el-dropdown-item>
-            <el-dropdown-item command="theme">
-              <el-icon><Sunny /></el-icon>
-              主题切换
-            </el-dropdown-item>
-            <el-dropdown-item divided command="help">
-              <el-icon><QuestionFilled /></el-icon>
-              帮助中心
-            </el-dropdown-item>
-            <el-dropdown-item command="feedback">
-              <el-icon><ChatDotRound /></el-icon>
-              意见反馈
+            <el-dropdown-item divided command="about">
+              <el-icon><OfficeBuilding /></el-icon>
+              关于我们
             </el-dropdown-item>
             <el-dropdown-item divided command="logout">
               <el-icon><SwitchButton /></el-icon>
@@ -213,24 +192,16 @@ import {
   ArrowDown,
   HomeFilled,
   Files,
-  DataAnalysis,
-  EditPen,
-  Grid,
   Monitor,
   Timer,
   Search,
   Bell,
   Plus,
-  Sunny,
-  QuestionFilled,
-  ChatDotRound,
   WarningFilled,
   SuccessFilled,
   InfoFilled,
   Message,
   Reading,
-  TrendCharts,
-  DataBoard,
   Setting
 } from "@element-plus/icons-vue"
 
@@ -354,22 +325,13 @@ const handleCreate = () => {
 const handleCommand = (command) => {
   switch (command) {
     case 'profile':
-      ElMessage.info('个人中心功能开发中')
-      break
-    case 'mypage':
       router.push('/readme')
       break
     case 'settings':
       router.push('/system/settings')
       break
-    case 'theme':
-      ElMessage.info('主题切换功能开发中')
-      break
-    case 'help':
-      ElMessage.info('帮助中心功能开发中')
-      break
-    case 'feedback':
-      ElMessage.info('意见反馈功能开发中')
+    case 'about':
+      router.push('/about')
       break
     case 'logout':
       handleLogout()

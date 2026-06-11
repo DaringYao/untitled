@@ -156,7 +156,7 @@ const routes = [
         path: '/system',
         name: 'System',
         component: () => import('../views/ModuleLayout.vue'),
-        meta: { title: '系统管理', hidden: false, icon: 'Setting', requiresAuth: true },
+        meta: { title: '系统参数', hidden: false, icon: 'Aim', requiresAuth: true },
         redirect: '/system/user',
         children: [
             {

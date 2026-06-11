@@ -13,7 +13,6 @@
 </template>
 
 <script>
-import Menu from './views/Menu.vue';
 import Header from './views/Header.vue'
 import {useRoute} from 'vue-router';
 import {computed, onMounted, watch} from 'vue';
@@ -21,7 +20,6 @@ import {computed, onMounted, watch} from 'vue';
 export default {
   components: {
     Header,
-    Menu,
   },
   setup() {
     const route = useRoute();
