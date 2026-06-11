@@ -33,6 +33,16 @@
       <span>应用监测</span>
     </el-menu-item>
     
+    <el-menu-item index="/job">
+      <el-icon><Timer /></el-icon>
+      <span>定时任务</span>
+    </el-menu-item>
+    
+    <el-menu-item index="/system">
+      <el-icon><Setting /></el-icon>
+      <span>系统管理</span>
+    </el-menu-item>
+    
     <el-menu-item index="/about">
       <el-icon><OfficeBuilding /></el-icon>
       <span>关于</span>
@@ -207,6 +217,7 @@ import {
   EditPen,
   Grid,
   Monitor,
+  Timer,
   Search,
   Bell,
   Plus,

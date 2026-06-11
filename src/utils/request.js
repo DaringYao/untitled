@@ -138,21 +138,30 @@ service.interceptors.response.use(
                 }
             }
             
+            // 尝试提取后端 GhostResult 中的错误消息
+            const resData = error.response.data
+            const backendMsg = (resData && resData.code && resData.message) ? resData.message : null
+            
             switch (error.response.status) {
+                case 400:
+                    ElMessage.error(backendMsg || '请求参数错误')
+                    break
                 case 403:
                     ElMessage.error('没有权限访问')
                     break
                 case 404:
-                    ElMessage.error('请求的资源不存在')
+                    ElMessage.error(backendMsg || '请求的资源不存在')
                     break
                 case 423:  // LOCKED
                     // 由登录页面处理锁定信息
                     break
                 case 500:
-                    ElMessage.error('服务器错误')
+                    ElMessage.error(backendMsg || '服务器错误')
                     break
                 default:
-                    // 不在这里显示错误，让调用方处理
+                    if (backendMsg) {
+                        ElMessage.error(backendMsg)
+                    }
                     break
             }
         } else {

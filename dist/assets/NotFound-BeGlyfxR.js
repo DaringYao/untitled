@@ -1,0 +1,1 @@
+import{_ as n,c as t,b as o,l as s}from"./index-BVK99S6R.js";const c={},r={class:"not-found"};function a(l,e){return s(),t("div",r,[...e[0]||(e[0]=[o("h1",null,"404",-1),o("p",null,"您访问的页面不存在。",-1)])])}const d=n(c,[["render",a]]);export{d as default};

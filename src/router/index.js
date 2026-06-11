@@ -114,6 +114,45 @@ const routes = [
         meta: { title: '我的', hidden: true, requiresAuth: true }
     },
     {
+        path: '/job',
+        name: 'Job',
+        component: () => import('../views/ModuleLayout.vue'),
+        meta: { title: '定时任务', hidden: false, icon: 'Timer', requiresAuth: true },
+        redirect: '/job/dashboard',
+        children: [
+            {
+                path: 'dashboard',
+                name: 'JobDashboard',
+                component: () => import('../views/job/JobDashboard.vue'),
+                meta: { title: '调度概览', icon: 'DataAnalysis', requiresAuth: true }
+            },
+            {
+                path: 'manage',
+                name: 'JobManage',
+                component: () => import('../views/job/JobManage.vue'),
+                meta: { title: '任务管理', icon: 'List', requiresAuth: true }
+            },
+            {
+                path: 'log',
+                name: 'JobLog',
+                component: () => import('../views/job/JobLog.vue'),
+                meta: { title: '执行日志', icon: 'Document', requiresAuth: true }
+            },
+            {
+                path: 'audit',
+                name: 'JobAudit',
+                component: () => import('../views/job/JobAudit.vue'),
+                meta: { title: '审计日志', icon: 'Notebook', requiresAuth: true }
+            },
+            {
+                path: 'group',
+                name: 'JobGroup',
+                component: () => import('../views/job/JobGroup.vue'),
+                meta: { title: '执行器分组', icon: 'Grid', requiresAuth: true }
+            }
+        ]
+    },
+    {
         path: '/system',
         name: 'System',
         component: () => import('../views/ModuleLayout.vue'),
