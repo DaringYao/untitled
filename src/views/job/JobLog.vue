@@ -5,7 +5,14 @@
         <div class="card-header">
           <span>
             执行日志
-            <el-tag v-if="jobId" type="info" size="small" style="margin-left: 8px">任务 #{{ jobId }}</el-tag>
+            <el-tag
+              v-if="jobId"
+              type="info"
+              size="small"
+              style="margin-left: 8px"
+            >
+              任务 #{{ jobId }}
+            </el-tag>
           </span>
           <div>
             <el-button type="warning" @click="handleClean">
@@ -18,18 +25,26 @@
       </template>
 
       <!-- 统计卡片 -->
-      <el-row :gutter="20" style="margin-bottom: 20px" v-if="statistics.totalCount > 0">
+      <el-row
+        :gutter="20"
+        style="margin-bottom: 20px"
+        v-if="statistics.totalCount > 0"
+      >
         <el-col :span="6">
           <el-statistic title="总调度次数" :value="statistics.totalCount" />
         </el-col>
         <el-col :span="6">
           <el-statistic title="成功次数" :value="statistics.successCount">
-            <template #suffix><span style="color: #67C23A; font-size: 14px">次</span></template>
+            <template #suffix>
+              <span style="color: #67c23a; font-size: 14px">次</span>
+            </template>
           </el-statistic>
         </el-col>
         <el-col :span="6">
           <el-statistic title="失败次数" :value="statistics.failCount">
-            <template #suffix><span style="color: #F56C6C; font-size: 14px">次</span></template>
+            <template #suffix>
+              <span style="color: #f56c6c; font-size: 14px">次</span>
+            </template>
           </el-statistic>
         </el-col>
         <el-col :span="6">
@@ -41,220 +56,339 @@
         </el-col>
       </el-row>
 
-      <!-- 搜索栏 -->
-      <el-form :inline="true" :model="queryParams" class="search-form">
-        <el-form-item label="执行器分组">
-          <el-select v-model="queryParams.jobGroup" placeholder="全部" clearable>
-            <el-option v-for="g in groups" :key="g.id" :label="g.title" :value="g.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="执行结果">
-          <el-select v-model="queryParams.handleCode" placeholder="全部" clearable>
-            <el-option label="成功" :value="200" />
-            <el-option label="失败" :value="500" />
-            <el-option label="未执行" :value="0" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="调度时间">
-          <el-date-picker v-model="timeRange" type="daterange" range-separator="至"
-                          start-placeholder="开始日期" end-placeholder="结束日期"
-                          value-format="YYYY-MM-DD" @change="handleTimeChange" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleQuery">查询</el-button>
-          <el-button @click="handleReset">重置</el-button>
-        </el-form-item>
-      </el-form>
-
-      <!-- 日志表格 -->
-      <el-table :data="tableData" border style="width: 100%" v-loading="loading">
-        <el-table-column prop="id" label="ID" width="70" align="center" />
-        <el-table-column prop="jobId" label="任务ID" width="70" align="center" />
-        <el-table-column prop="executorHandler" label="Handler" width="150" show-overflow-tooltip />
-        <el-table-column label="调度时间" width="170">
-          <template #default="scope">
-            {{ formatTime(scope.row.triggerTime) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="调度结果" width="90" align="center">
-          <template #default="scope">
-            <el-tag :type="scope.row.triggerCode === 200 ? 'success' : 'danger'" size="small">
-              {{ scope.row.triggerCode === 200 ? '成功' : '失败' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="执行时间" width="170">
-          <template #default="scope">
-            {{ scope.row.handleTime ? formatTime(scope.row.handleTime) : '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="执行结果" width="90" align="center">
-          <template #default="scope">
-            <el-tag v-if="scope.row.handleCode === 200" type="success" size="small">成功</el-tag>
-            <el-tag v-else-if="scope.row.handleCode === 500" type="danger" size="small">失败</el-tag>
-            <el-tag v-else type="info" size="small">未执行</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="告警状态" width="90" align="center">
-          <template #default="scope">
-            <el-tag v-if="scope.row.alarmStatus === 0" type="info" size="small">默认</el-tag>
-            <el-tag v-else-if="scope.row.alarmStatus === 1" type="info" size="small">无需告警</el-tag>
-            <el-tag v-else-if="scope.row.alarmStatus === 2" type="success" size="small">告警成功</el-tag>
-            <el-tag v-else-if="scope.row.alarmStatus === 3" type="danger" size="small">告警失败</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="triggerMsg" label="调度信息" min-width="150">
-          <template #default="scope">
-            <span style="white-space: pre-line; font-size: 12px; line-height: 1.4;">{{ scope.row.triggerMsg || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="handleMsg" label="执行信息" min-width="180">
-          <template #default="scope">
-            <span v-if="scope.row.handleMsg"
-                  style="white-space: pre-line; font-size: 12px; line-height: 1.4;"
-                  :style="{ color: scope.row.handleCode === 500 ? '#F56C6C' : '' }">
-              {{ scope.row.handleMsg.length > 200 ? scope.row.handleMsg.substring(0, 200) + '...' : scope.row.handleMsg }}
-            </span>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="80" align="center" fixed="right">
-          <template #default="scope">
-            <el-button link type="primary" @click="handleDetail(scope.row)">详情</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <!-- 分页 -->
-      <el-pagination
-        v-model:current-page="queryParams.pageNum"
-        v-model:page-size="queryParams.pageSize"
-        :total="total"
-        :page-sizes="[10, 20, 50, 100]"
-        layout="total, sizes, prev, pager, next, jumper"
-        @size-change="loadData"
-        @current-change="loadData"
-        class="pagination"
+      <!-- 检索栏（独立）与表格分离 -->
+      <ghost-table-search
+        v-model="searchParams"
+        :items="searchItems"
+        :collapsible="true"
+        :visible-count="3"
+        @search="onSearch"
+        @reset="onSearchReset"
       />
-    </el-card>
 
-    <!-- 详情对话框 -->
-    <el-dialog v-model="detailVisible" title="日志详情" width="750px">
-      <el-descriptions :column="2" border>
-        <el-descriptions-item label="日志ID">{{ detailData.id }}</el-descriptions-item>
-        <el-descriptions-item label="任务ID">{{ detailData.jobId }}</el-descriptions-item>
-        <el-descriptions-item label="Handler">{{ detailData.executorHandler }}</el-descriptions-item>
-        <el-descriptions-item label="执行参数">{{ detailData.executorParam || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="重试次数">{{ detailData.executorFailRetryCount || 0 }}</el-descriptions-item>
-        <el-descriptions-item label="告警状态">
-          <el-tag v-if="detailData.alarmStatus === 0" type="info" size="small">默认</el-tag>
-          <el-tag v-else-if="detailData.alarmStatus === 1" type="info" size="small">无需告警</el-tag>
-          <el-tag v-else-if="detailData.alarmStatus === 2" type="success" size="small">告警成功</el-tag>
-          <el-tag v-else-if="detailData.alarmStatus === 3" type="danger" size="small">告警失败</el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="调度时间">{{ formatTime(detailData.triggerTime) }}</el-descriptions-item>
-        <el-descriptions-item label="调度结果">
-          <el-tag :type="detailData.triggerCode === 200 ? 'success' : 'danger'" size="small">
-            {{ detailData.triggerCode === 200 ? '成功' : '失败' }}
-          </el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="调度信息" :span="2">{{ detailData.triggerMsg || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="执行时间">{{ detailData.handleTime ? formatTime(detailData.handleTime) : '-' }}</el-descriptions-item>
-        <el-descriptions-item label="执行结果">
-          <el-tag v-if="detailData.handleCode === 200" type="success" size="small">成功</el-tag>
-          <el-tag v-else-if="detailData.handleCode === 500" type="danger" size="small">失败</el-tag>
-          <el-tag v-else type="info" size="small">未执行</el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="执行信息" :span="2" v-if="detailData.handleMsg">
-          <pre style="white-space: pre-wrap; margin: 0; font-size: 12px; max-height: 300px; overflow-y: auto;"
-               :style="{ color: detailData.handleCode === 500 ? '#F56C6C' : '#303133' }">{{ detailData.handleMsg }}</pre>
-        </el-descriptions-item>
-      </el-descriptions>
-    </el-dialog>
+      <ghost-table
+        :data="tableData"
+        :columns="columns"
+        :loading="loading"
+        :total="total"
+        :page-num="queryParams.pageNum"
+        :page-size="queryParams.pageSize"
+        @page-change="handlePageChange"
+        @size-change="handleSizeChange"
+        @action-click="onActionClick"
+      >
+        <template #column-triggerMsg="{ row }">
+          <span style="white-space: pre-line; font-size: 12px; line-height: 1.4;">
+            {{ row.triggerMsg || '-' }}
+          </span>
+        </template>
+
+        <template #column-handleMsg="{ row }">
+          <span
+            v-if="row.handleMsg"
+            style="white-space: pre-line; font-size: 12px; line-height: 1.4;"
+            :style="{ color: row.handleCode === 500 ? '#f56c6c' : '' }"
+          >
+            {{
+              row.handleMsg.length > 200
+                ? row.handleMsg.substring(0, 200) + '...'
+                : row.handleMsg
+            }}
+          </span>
+          <span v-else>-</span>
+        </template>
+      </ghost-table>
+
+      <!-- 详情对话框 -->
+      <el-dialog v-model="detailVisible" title="日志详情" width="750px">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="日志ID">
+            {{ detailData.id }}
+          </el-descriptions-item>
+          <el-descriptions-item label="任务ID">
+            {{ detailData.jobId }}
+          </el-descriptions-item>
+          <el-descriptions-item label="Handler">
+            {{ detailData.executorHandler }}
+          </el-descriptions-item>
+          <el-descriptions-item label="执行参数">
+            {{ detailData.executorParam || '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="重试次数">
+            {{ detailData.executorFailRetryCount || 0 }}
+          </el-descriptions-item>
+          <el-descriptions-item label="调度时间">
+            {{ formatTime(detailData.triggerTime) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="调度结果">
+            <el-tag
+              :type="detailData.triggerCode === 200 ? 'success' : 'danger'"
+              size="small"
+            >
+              {{ detailData.triggerCode === 200 ? '成功' : '失败' }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="调度信息" :span="2">
+            {{ detailData.triggerMsg || '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="执行时间">
+            {{ detailData.handleTime ? formatTime(detailData.handleTime) : '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="执行结果">
+            <el-tag
+              v-if="detailData.handleCode === 200"
+              type="success"
+              size="small"
+            >成功</el-tag>
+            <el-tag
+              v-else-if="detailData.handleCode === 500"
+              type="danger"
+              size="small"
+            >失败</el-tag>
+            <el-tag v-else type="info" size="small">未执行</el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item
+            label="执行信息"
+            :span="2"
+            v-if="detailData.handleMsg"
+          >
+            <pre
+              style="
+                white-space: pre-wrap;
+                margin: 0;
+                font-size: 12px;
+                max-height: 300px;
+                overflow-y: auto;
+              "
+              :style="{
+                color: detailData.handleCode === 500 ? '#f56c6c' : '#303133'
+              }"
+            >{{ detailData.handleMsg }}</pre>
+          </el-descriptions-item>
+        </el-descriptions>
+      </el-dialog>
+    </el-card>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete } from '@element-plus/icons-vue'
-import { getJobLogList, getJobLogDetail, cleanJobLogs, getJobStatistics, getAllGroups } from '@/api/job'
+import {
+  getJobLogList,
+  getJobLogDetail,
+  cleanJobLogs,
+  getJobStatistics,
+  getAllGroups
+} from '@/api/job'
+import { useTable } from '@/composables/useTable'
+import { useTableSearch } from '@/composables/useTableSearch'
 
 const route = useRoute()
-
 const jobId = route.query.jobId ? Number(route.query.jobId) : null
 const groups = ref([])
-const timeRange = ref(null)
 
-const queryParams = reactive({
+// ==================== 检索栏（声明式） ====================
+const searchParams = reactive({
   jobId,
   jobGroup: null,
   triggerTimeFrom: null,
   triggerTimeTo: null,
-  handleCode: null,
+  handleCode: null
+})
+
+const searchItems = computed(() => [
+  {
+    key: 'jobGroup',
+    label: '执行器分组',
+    type: 'select',
+    placeholder: '全部',
+    clearable: true,
+    width: 180,
+    options: groups.value.map((g) => ({ value: g.id, label: g.title }))
+  },
+  {
+    key: 'handleCode',
+    label: '执行结果',
+    type: 'select',
+    placeholder: '全部',
+    clearable: true,
+    width: 140,
+    options: [
+      { value: 200, label: '成功' },
+      { value: 500, label: '失败' },
+      { value: 0, label: '未执行' }
+    ]
+  },
+  {
+    key: 'triggerTime',
+    label: '调度时间',
+    type: 'daterange',
+    startKey: 'triggerTimeFrom',
+    endKey: 'triggerTimeTo',
+    startPlaceholder: '开始日期',
+    endPlaceholder: '结束日期',
+    valueFormat: 'YYYY-MM-DD',
+    width: 360
+  }
+])
+
+// ==================== useTable 分页/加载 ====================
+const queryParams = reactive({
   pageNum: 1,
   pageSize: 10
 })
-const tableData = ref([])
-const total = ref(0)
-const loading = ref(false)
+
+const { loading, tableData, total } = useTable({
+  fetchApi: getJobLogList,
+  defaultQueryParams: { pageNum: 1, pageSize: 10 },
+  autoLoad: false
+})
+
+// ==================== useTableSearch 检索逻辑 ====================
+async function fetchPage() {
+  const res = await getJobLogList({
+    ...search.getCleanPayload(),
+    ...queryParams
+  })
+  tableData.value = res.records || []
+  total.value = res.total || 0
+}
+
+const search = useTableSearch({
+  searchParams,
+  items: searchItems.value,
+  defaults: {
+    jobId,
+    jobGroup: null,
+    triggerTimeFrom: null,
+    triggerTimeTo: null,
+    handleCode: null
+  },
+  onSearch: async () => {
+    queryParams.pageNum = 1
+    await fetchPage()
+  },
+  onReset: async () => {
+    queryParams.pageNum = 1
+    await fetchPage()
+  }
+})
+
+search.handleSearch()
+
+// ==================== 统计 ====================
 const statistics = ref({ totalCount: 0, successCount: 0, failCount: 0, successRate: 0 })
 
-const detailVisible = ref(false)
-const detailData = ref({})
+async function loadStatistics() {
+  if (!jobId) return
+  try {
+    statistics.value = await getJobStatistics(jobId)
+  } catch (e) {
+    /* interceptor */
+  }
+}
 
-const formatTime = (t) => {
+async function loadGroups() {
+  try {
+    groups.value = await getAllGroups()
+  } catch (e) {
+    /* interceptor */
+  }
+}
+
+// ==================== 工具方法 ====================
+function formatTime(t) {
   if (!t) return '-'
   if (typeof t === 'string') return t.replace('T', ' ').substring(0, 19)
   return String(t)
 }
 
-const handleTimeChange = (val) => {
-  if (val) {
-    queryParams.triggerTimeFrom = val[0]
-    queryParams.triggerTimeTo = val[1]
-  } else {
-    queryParams.triggerTimeFrom = null
-    queryParams.triggerTimeTo = null
+// ==================== 列定义（声明式） ====================
+const columns = [
+  { prop: 'id', label: 'ID', width: 70, align: 'center' },
+  { prop: 'jobId', label: '任务ID', width: 80, align: 'center' },
+  { prop: 'executorHandler', label: 'Handler', width: 150, showOverflowTooltip: true },
+  {
+    prop: 'triggerTime',
+    label: '调度时间',
+    width: 170,
+    type: 'datetime',
+    format: 'YYYY-MM-DD HH:mm:ss'
+  },
+  {
+    prop: 'triggerCode',
+    label: '调度结果',
+    width: 90,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      200: { type: 'success', text: '成功' },
+      500: { type: 'danger', text: '失败' }
+    }
+  },
+  {
+    prop: 'handleTime',
+    label: '执行时间',
+    width: 170,
+    type: 'datetime',
+    format: 'YYYY-MM-DD HH:mm:ss'
+  },
+  {
+    prop: 'handleCode',
+    label: '执行结果',
+    width: 90,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      200: { type: 'success', text: '成功' },
+      500: { type: 'danger', text: '失败' },
+      0: { type: 'info', text: '未执行' }
+    }
+  },
+  { prop: 'triggerMsg', label: '调度信息', minWidth: 150 },
+  { prop: 'handleMsg', label: '执行信息', minWidth: 180 },
+  {
+    label: '操作',
+    width: 90,
+    fixed: 'right',
+    align: 'center',
+    type: 'actions',
+    actions: [{ key: 'detail', text: '详情', type: 'primary' }]
   }
+]
+
+// ==================== 事件处理 ====================
+async function handlePageChange(page) {
+  queryParams.pageNum = page
+  await fetchPage()
 }
 
-const loadData = async () => {
-  loading.value = true
-  try {
-    const res = await getJobLogList(queryParams)
-    tableData.value = res.records || []
-    total.value = res.total || 0
-  } catch (e) { /* handled by interceptor */ } finally {
-    loading.value = false
-  }
+async function handleSizeChange(size) {
+  queryParams.pageSize = size
+  queryParams.pageNum = 1
+  await fetchPage()
 }
 
-const loadStatistics = async () => {
-  if (!jobId) return
-  try {
-    statistics.value = await getJobStatistics(jobId)
-  } catch (e) { /* handled by interceptor */ }
+function onSearch() {
+  /* useTableSearch 已触发 onSearch */
 }
 
-const loadGroups = async () => {
-  try {
-    groups.value = await getAllGroups()
-  } catch (e) { /* handled by interceptor */ }
+function onSearchReset() {
+  /* useTableSearch 已触发 onReset */
 }
 
-const handleQuery = () => { queryParams.pageNum = 1; loadData() }
-const handleReset = () => {
-  queryParams.jobGroup = null
-  queryParams.handleCode = null
-  queryParams.triggerTimeFrom = null
-  queryParams.triggerTimeTo = null
-  timeRange.value = null
-  handleQuery()
+function onActionClick({ action, row }) {
+  if (action === 'detail') handleDetail(row)
 }
 
-const handleDetail = async (row) => {
+// ==================== 操作 ====================
+const detailVisible = ref(false)
+const detailData = ref({})
+
+async function handleDetail(row) {
   try {
     detailData.value = await getJobLogDetail(row.id)
     detailVisible.value = true
@@ -263,28 +397,34 @@ const handleDetail = async (row) => {
   }
 }
 
-const handleClean = async () => {
+async function handleClean() {
   try {
-    await ElMessageBox.confirm('确定清理 30 天前的执行日志？', '提示', { type: 'warning' })
+    await ElMessageBox.confirm('确定清理 30 天前的执行日志？', '提示', {
+      type: 'warning'
+    })
     const res = await cleanJobLogs(30)
     ElMessage.success(`清理完成，共删除 ${res.deleted || 0} 条日志`)
-    loadData()
+    search.handleSearch()
     loadStatistics()
   } catch (e) {
     if (e !== 'cancel') ElMessage.error(e.message || '清理失败')
   }
 }
 
+// ==================== 初始化 ====================
 onMounted(() => {
   loadGroups()
-  loadData()
   loadStatistics()
 })
 </script>
 
 <style scoped>
-.log-container { padding: 20px; }
-.card-header { display: flex; justify-content: space-between; align-items: center; }
-.search-form { margin-bottom: 20px; }
-.pagination { margin-top: 20px; justify-content: flex-end; }
+.log-container {
+  padding: 20px;
+}
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
 </style>

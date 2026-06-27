@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => {
                     javascriptEnabled: true
                 },
                 scss: {
-                    additionalData: `@import "src/styles/global.scss";`
+                    additionalData: `@import "${resolve('src/styles/global.scss').replace(/\\/g, '/')}";`
                 }
             }
         },

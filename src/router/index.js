@@ -145,6 +145,12 @@ const routes = [
                 meta: { title: '审计日志', icon: 'Notebook', requiresAuth: true }
             },
             {
+                path: 'alert',
+                name: 'JobAlert',
+                component: () => import('../views/job/JobAlert.vue'),
+                meta: { title: '告警台账', icon: 'WarningFilled', requiresAuth: true }
+            },
+            {
                 path: 'group',
                 name: 'JobGroup',
                 component: () => import('../views/job/JobGroup.vue'),

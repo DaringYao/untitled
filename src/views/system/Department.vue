@@ -131,36 +131,34 @@
                     添加用户
                   </el-button>
                 </div>
-                <el-table :data="userList" border stripe style="width: 100%" v-loading="userLoading">
-                  <el-table-column prop="username" label="用户名" width="150" />
-                  <el-table-column prop="email" label="邮箱" width="200" />
-                  <el-table-column prop="phone" label="手机" width="150" />
-                  <el-table-column label="岗位" width="300">
-                    <template #default="{ row }">
-                      <el-button type="primary" link @click="openPositionDialog(row)">
-                        {{ row.positionNames || '配置岗位' }}
-                      </el-button>
-                    </template>
-                  </el-table-column>
-                  <el-table-column prop="status" label="状态" width="100">
-                    <template #default="{ row }">
-                      <el-tag :type="row.status === 1 ? 'success' : 'danger'">
-                        {{ row.status === 1 ? '启用' : '禁用' }}
-                      </el-tag>
-                    </template>
-                  </el-table-column>
-                  <el-table-column prop="createdAt" label="创建时间" width="180" />
-                  <el-table-column label="操作" width="100" fixed="right">
-                    <template #default="{ row }">
-                      <el-button type="danger" link size="small" @click="handleRemoveUser(row)">
-                        移除
-                      </el-button>
-                    </template>
-                  </el-table-column>
-                  <template #empty>
-                    <el-empty description="该部门暂无用户" />
+                <ghost-table
+                  :data="userList"
+                  :columns="userListColumns"
+                  :loading="userLoading"
+                  :border="true"
+                  :stripe="true"
+                  :pagination="false"
+                  :row-key="'id'"
+                  empty-text="该部门暂无用户"
+                  @action-click="onUserListAction"
+                >
+                  <template #column-positionNames="{ row }">
+                    <el-button type="primary" link @click="openPositionDialog(row)">
+                      {{ row.positionNames || '配置岗位' }}
+                    </el-button>
                   </template>
-                </el-table>
+                  <template #column-actions="{ row }">
+                    <el-button
+                      v-permission="'dept:removeUser'"
+                      type="danger"
+                      link
+                      size="small"
+                      @click="onUserListAction({ action: 'remove', row })"
+                    >
+                      移除
+                    </el-button>
+                  </template>
+                </ghost-table>
               </div>
             </el-tab-pane>
           </el-tabs>
@@ -233,27 +231,18 @@
           </el-input>
         </div>
         
-        <el-table
+        <ghost-table
           :data="availableUsers"
-          border
-          stripe
-          style="width: 100%; margin-top: 16px"
+          :columns="availableUserColumns"
+          :loading="searchingUsers"
+          :selection="true"
+          :border="true"
+          :stripe="true"
+          :pagination="false"
           max-height="400"
-          v-loading="searchingUsers"
-          @selection-change="handleSelectionChange"
-        >
-          <el-table-column type="selection" width="55" />
-          <el-table-column prop="username" label="用户名" width="150" />
-          <el-table-column prop="email" label="邮箱" width="200" />
-          <el-table-column prop="phone" label="手机" width="150" />
-          <el-table-column prop="status" label="状态" width="100">
-            <template #default="{ row }">
-              <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-                {{ row.status === 1 ? '启用' : '禁用' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
+          style="width: 100%; margin-top: 16px"
+          @selection-change="(rows) => (selectedUsersToAdd = rows.map(r => r.id))"
+        />
         
         <div class="selected-info" v-if="selectedUsersToAdd.length > 0">
           已选择 {{ selectedUsersToAdd.length }} 个用户
@@ -321,6 +310,64 @@ const searchingUsers = ref(false)
 const selectedUsersToAdd = ref([])  // 选中的要添加的用户
 const addingUsers = ref(false)
 const allUsersList = ref([])  // 所有用户列表（用于搜索）
+
+// 部门用户列表列定义
+const userListColumns = [
+  { prop: 'username', label: '用户名', width: 150 },
+  { prop: 'email', label: '邮箱', width: 200 },
+  { prop: 'phone', label: '手机', width: 150 },
+  { prop: 'positionNames', label: '岗位', minWidth: 300 },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 100,
+    type: 'tag',
+    tagMap: {
+      1: { type: 'success', text: '启用' },
+      0: { type: 'danger', text: '禁用' }
+    }
+  },
+  {
+    prop: 'createdAt',
+    label: '创建时间',
+    width: 180,
+    type: 'datetime',
+    format: 'YYYY-MM-DD HH:mm:ss'
+  },
+  {
+    label: '操作',
+    width: 100,
+    fixed: 'right',
+    type: 'actions',
+    actions: [
+      { key: 'remove', text: '移除', type: 'danger', permission: 'dept:removeUser' }
+    ]
+  }
+]
+
+// 可添加用户列定义
+const availableUserColumns = [
+  { prop: 'username', label: '用户名', width: 150 },
+  { prop: 'email', label: '邮箱', width: 200 },
+  { prop: 'phone', label: '手机', width: 150 },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 100,
+    type: 'tag',
+    tagMap: {
+      1: { type: 'success', text: '启用' },
+      0: { type: 'danger', text: '禁用' }
+    }
+  }
+]
+
+// 部门用户列表操作事件
+function onUserListAction({ action, row }) {
+  if (action === 'remove') {
+    handleRemoveUser(row)
+  }
+}
 
 const form = reactive({
   id: null,
@@ -714,11 +761,6 @@ const handleSearchUsers = () => {
       (u.phone && u.phone.includes(keyword))
     )
   })
-}
-
-// 处理表格选择变化
-const handleSelectionChange = (selection) => {
-  selectedUsersToAdd.value = selection.map(u => u.id)
 }
 
 // 关闭添加用户弹窗

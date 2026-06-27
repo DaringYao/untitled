@@ -113,3 +113,23 @@ export function getAuditList(params) {
 export function cleanAuditLogs(days) {
   return request.delete(`/api/job/audit/clean?days=${days}`)
 }
+
+// ==================== 告警台账 ====================
+
+export function getAlertList(params) {
+  return request.get('/api/job/alert', params)
+}
+
+export function getAlertDetail(id) {
+  return request.get(`/api/job/alert/${id}`)
+}
+
+export function handleAlert(id, alertStatus, handleUser, handleRemark) {
+  return request.put(`/api/job/alert/${id}/handle`, null, {
+    params: { alertStatus, handleUser, handleRemark }
+  })
+}
+
+export function cleanAlerts(days) {
+  return request.delete(`/api/job/alert/clean?days=${days}`)
+}

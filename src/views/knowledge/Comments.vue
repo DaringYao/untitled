@@ -71,64 +71,22 @@
       </el-col>
     </el-row>
 
-    <!-- 筛选和搜索 -->
-    <el-card shadow="never" class="filter-card">
-      <el-form :inline="true" :model="filterForm" class="filter-form">
-        <el-form-item label="审核状态">
-          <el-select v-model="filterForm.status" placeholder="全部" style="width: 150px" @change="handleFilter">
-            <el-option label="全部" value="" />
-            <el-option label="待审核" value="pending" />
-            <el-option label="已通过" value="approved" />
-            <el-option label="已拒绝" value="rejected" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="时间范围">
-          <el-date-picker
-            v-model="filterForm.dateRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            style="width: 240px"
-            @change="handleFilter"
-          />
-        </el-form-item>
-        <el-form-item label="搜索">
-          <el-input
-            v-model="filterForm.keyword"
-            placeholder="搜索评论内容或用户"
-            style="width: 200px"
-            clearable
-            @clear="handleFilter"
-          >
-            <template #prefix>
-              <el-icon><Search /></el-icon>
-            </template>
-          </el-input>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :icon="Search" @click="handleFilter">搜索</el-button>
-          <el-button :icon="RefreshLeft" @click="resetFilter">重置</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
     <!-- 评论列表 -->
     <el-card shadow="never" class="comments-card">
       <template #header>
         <div class="card-header">
           <span>评论列表</span>
           <div class="header-actions">
-            <el-button 
-              type="success" 
-              size="small" 
+            <el-button
+              type="success"
+              size="small"
               :disabled="selectedComments.length === 0"
               @click="batchApprove"
             >
               批量通过 ({{ selectedComments.length }})
             </el-button>
-            <el-button 
-              type="danger" 
+            <el-button
+              type="danger"
               size="small"
               :disabled="selectedComments.length === 0"
               @click="batchReject"
@@ -139,127 +97,82 @@
         </div>
       </template>
 
-      <el-table
-        v-loading="loading"
-        :data="paginatedComments"
-        stripe
-        style="width: 100%"
-        @selection-change="handleSelectionChange"
-      >
-        <el-table-column type="selection" width="55" />
-        <el-table-column type="expand">
-          <template #default="{ row }">
-            <div class="comment-expand">
-              <div class="expand-section">
-                <span class="expand-label">完整内容：</span>
-                <p class="expand-content">{{ row.content }}</p>
-              </div>
-              <div class="expand-section" v-if="row.article">
-                <span class="expand-label">所属文章：</span>
-                <el-link type="primary" @click="viewArticle(row.articleId)">{{ row.article }}</el-link>
-              </div>
-              <div class="expand-section" v-if="row.replyTo">
-                <span class="expand-label">回复对象：</span>
-                <span>{{ row.replyTo }}</span>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="用户" width="150">
-          <template #default="{ row }">
-            <div class="user-info">
-              <el-avatar :size="32" :src="row.avatar" />
-              <div class="user-detail">
-                <div class="user-name">{{ row.userName }}</div>
-                <div class="user-meta">{{ row.userEmail }}</div>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="评论内容" min-width="300">
-          <template #default="{ row }">
-            <div class="comment-content">
-              <p class="content-text">{{ truncateText(row.content, 100) }}</p>
-              <div class="comment-meta">
-                <el-tag size="small" type="info">{{ row.article }}</el-tag>
-                <span class="meta-time">{{ row.createdAt }}</span>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getStatusType(row.status)">
-              {{ getStatusText(row.status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="评分" width="120">
-          <template #default="{ row }">
-            <el-rate v-model="row.rating" disabled show-score text-color="#ff9900" />
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              v-if="row.status === 'pending'"
-              type="success"
-              size="small"
-              :icon="Select"
-              @click="approveComment(row)"
-            >
-              通过
-            </el-button>
-            <el-button
-              v-if="row.status === 'pending'"
-              type="danger"
-              size="small"
-              :icon="Close"
-              @click="rejectComment(row)"
-            >
-              拒绝
-            </el-button>
-            <el-button
-              v-if="row.status !== 'pending'"
-              type="warning"
-              size="small"
-              :icon="RefreshLeft"
-              @click="resetCommentStatus(row)"
-            >
-              重置
-            </el-button>
-            <el-button
-              type="danger"
-              size="small"
-              :icon="Delete"
-              @click="deleteComment(row)"
-            >
-              删除
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <!-- 检索栏（独立）与表格分离 -->
+      <ghost-table-search
+        v-model="searchParams"
+        :items="searchItems"
+        :collapsible="true"
+        :visible-count="3"
+        @search="onSearch"
+        @reset="onSearchReset"
+      />
 
-      <!-- 分页 -->
-      <div class="pagination-wrapper">
-        <el-pagination
-          v-model:current-page="pagination.current"
-          v-model:page-size="pagination.size"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="filteredComments.length"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
+      <ghost-table
+        :data="tableData"
+        :columns="columns"
+        :loading="loading"
+        :total="total"
+        :page-num="queryParams.current"
+        :page-size="queryParams.size"
+        :selection="true"
+        :expand="true"
+        :row-key="'id'"
+        @page-change="handlePageChange"
+        @size-change="handleSizeChange"
+        @selection-change="(rows) => (selectedComments = rows)"
+        @action-click="onActionClick"
+      >
+        <template #expand="{ row }">
+          <div class="comment-expand">
+            <div class="expand-section">
+              <span class="expand-label">完整内容：</span>
+              <p class="expand-content">{{ row.content }}</p>
+            </div>
+            <div class="expand-section" v-if="row.article">
+              <span class="expand-label">所属文章：</span>
+              <el-link type="primary" @click="viewArticle(row.articleId)">
+                {{ row.article }}
+              </el-link>
+            </div>
+            <div class="expand-section" v-if="row.replyTo">
+              <span class="expand-label">回复对象：</span>
+              <span>{{ row.replyTo }}</span>
+            </div>
+          </div>
+        </template>
+
+        <template #column-userName="{ row }">
+          <div class="user-info">
+            <el-avatar :size="32" :src="row.avatar" />
+            <div class="user-detail">
+              <div class="user-name">{{ row.userName }}</div>
+              <div class="user-meta">{{ row.userEmail }}</div>
+            </div>
+          </div>
+        </template>
+
+        <template #column-content="{ row }">
+          <div class="comment-content">
+            <p class="content-text">{{ truncateText(row.content, 100) }}</p>
+            <div class="comment-meta">
+              <el-tag size="small" type="info">{{ row.article }}</el-tag>
+              <span class="meta-time">{{ row.createdAt }}</span>
+            </div>
+          </div>
+        </template>
+
+        <template #column-rating="{ row }">
+          <el-rate v-model="row.rating" disabled show-score text-color="#ff9900" />
+        </template>
+      </ghost-table>
     </el-card>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ChatLineRound,
   ChatDotRound,
@@ -269,39 +182,76 @@ import {
   Delete,
   Refresh,
   RefreshLeft,
-  Download,
-  Search
-} from '@element-plus/icons-vue';
+  Download
+} from '@element-plus/icons-vue'
+import { useTableSearch } from '@/composables/useTableSearch'
 
-const router = useRouter();
-const loading = ref(false);
+const router = useRouter()
 
-// 统计数据
+// ==================== 状态 ====================
+const loading = ref(false)
+const tableData = ref([])
+const total = ref(0)
+const selectedComments = ref([])
+
+// ==================== 统计数据 ====================
 const stats = ref({
   pending: 15,
   approved: 342,
   rejected: 28,
   total: 385
-});
+})
 
-// 筛选表单
-const filterForm = ref({
+// ==================== 检索栏（声明式） ====================
+const searchParams = reactive({
   status: '',
-  dateRange: null,
-  keyword: ''
-});
+  keyword: '',
+  dateRange: null
+})
 
-// 分页
-const pagination = ref({
+const searchItems = [
+  {
+    key: 'status',
+    label: '审核状态',
+    type: 'select',
+    placeholder: '全部',
+    clearable: true,
+    width: 150,
+    options: [
+      { value: 'pending', label: '待审核' },
+      { value: 'approved', label: '已通过' },
+      { value: 'rejected', label: '已拒绝' }
+    ]
+  },
+  {
+    key: 'dateRange',
+    label: '时间范围',
+    type: 'daterange',
+    startKey: 'dateFrom',
+    endKey: 'dateTo',
+    startPlaceholder: '开始日期',
+    endPlaceholder: '结束日期',
+    valueFormat: 'YYYY-MM-DD',
+    width: 360
+  },
+  {
+    key: 'keyword',
+    label: '搜索',
+    type: 'input',
+    placeholder: '搜索评论内容或用户',
+    clearable: true,
+    width: 240
+  }
+]
+
+// ==================== 分页参数 ====================
+const queryParams = reactive({
   current: 1,
   size: 10
-});
+})
 
-// 选中的评论
-const selectedComments = ref([]);
-
-// 评论数据
-const comments = ref([
+// ==================== Mock 评论数据 ====================
+const allComments = ref([
   {
     id: 1,
     userName: '张三',
@@ -406,260 +356,344 @@ const comments = ref([
     createdAt: '2024-01-15 07:28:50',
     replyTo: null
   }
-]);
+])
 
-// 筛选后的评论
-const filteredComments = computed(() => {
-  let result = [...comments.value];
-
-  // 按状态筛选
-  if (filterForm.value.status) {
-    result = result.filter(c => c.status === filterForm.value.status);
-  }
-
-  // 按关键词搜索
-  if (filterForm.value.keyword) {
-    const keyword = filterForm.value.keyword.toLowerCase();
-    result = result.filter(c => 
-      c.content.toLowerCase().includes(keyword) ||
-      c.userName.toLowerCase().includes(keyword) ||
-      c.article.toLowerCase().includes(keyword)
-    );
-  }
-
-  // 按时间范围筛选
-  if (filterForm.value.dateRange && filterForm.value.dateRange.length === 2) {
-    const [start, end] = filterForm.value.dateRange;
-    result = result.filter(c => {
-      const commentDate = new Date(c.createdAt);
-      return commentDate >= start && commentDate <= end;
-    });
-  }
-
-  return result;
-});
-
-// 分页后的评论
-const paginatedComments = computed(() => {
-  const start = (pagination.value.current - 1) * pagination.value.size;
-  return filteredComments.value.slice(start, start + pagination.value.size);
-});
-
-// 获取状态类型
-const getStatusType = (status) => {
+// ==================== 工具方法 ====================
+function getStatusType(status) {
   const typeMap = {
     pending: 'warning',
     approved: 'success',
     rejected: 'danger'
-  };
-  return typeMap[status] || 'info';
-};
+  }
+  return typeMap[status] || 'info'
+}
 
-// 获取状态文本
-const getStatusText = (status) => {
+function getStatusText(status) {
   const textMap = {
     pending: '待审核',
     approved: '已通过',
     rejected: '已拒绝'
-  };
-  return textMap[status] || status;
-};
+  }
+  return textMap[status] || status
+}
 
-// 截断文本
-const truncateText = (text, maxLength) => {
-  if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength) + '...';
-};
+function truncateText(text, maxLength) {
+  if (!text) return ''
+  if (text.length <= maxLength) return text
+  return text.substring(0, maxLength) + '...'
+}
 
-// 处理筛选
-const handleFilter = () => {
-  pagination.value.current = 1;
-};
+// ==================== 过滤 + 分页 ====================
+function filterAndPaginate() {
+  let list = [...allComments.value]
 
-// 重置筛选
-const resetFilter = () => {
-  filterForm.value = {
-    status: '',
-    dateRange: null,
-    keyword: ''
-  };
-  handleFilter();
-};
+  // 状态筛选
+  if (searchParams.status) {
+    list = list.filter((c) => c.status === searchParams.status)
+  }
 
-// 处理选择变化
-const handleSelectionChange = (selection) => {
-  selectedComments.value = selection;
-};
+  // 关键词搜索
+  if (searchParams.keyword) {
+    const kw = searchParams.keyword.toLowerCase()
+    list = list.filter(
+      (c) =>
+        (c.content || '').toLowerCase().includes(kw) ||
+        (c.userName || '').toLowerCase().includes(kw) ||
+        (c.article || '').toLowerCase().includes(kw)
+    )
+  }
 
-// 通过评论
-const approveComment = async (comment) => {
+  // 时间范围
+  if (
+    searchParams.dateFrom &&
+    searchParams.dateTo
+  ) {
+    const from = new Date(searchParams.dateFrom).getTime()
+    const to = new Date(searchParams.dateTo).getTime() + 24 * 60 * 60 * 1000 - 1
+    list = list.filter((c) => {
+      const t = new Date(c.createdAt).getTime()
+      return t >= from && t <= to
+    })
+  }
+
+  total.value = list.length
+  const start = (queryParams.current - 1) * queryParams.size
+  tableData.value = list.slice(start, start + queryParams.size)
+}
+
+// ==================== useTableSearch ====================
+const search = useTableSearch({
+  searchParams,
+  items: searchItems,
+  defaults: { status: '', keyword: '', dateRange: null },
+  onSearch: () => {
+    queryParams.current = 1
+    filterAndPaginate()
+  },
+  onReset: () => {
+    queryParams.current = 1
+    filterAndPaginate()
+  }
+})
+
+function onSearch() {
+  search.handleSearch()
+}
+
+function onSearchReset() {
+  search.handleReset()
+}
+
+// ==================== 分页事件 ====================
+function handlePageChange(page) {
+  queryParams.current = page
+  filterAndPaginate()
+}
+
+function handleSizeChange(size) {
+  queryParams.size = size
+  queryParams.current = 1
+  filterAndPaginate()
+}
+
+// ==================== 列定义（声明式） ====================
+const columns = [
+  {
+    prop: 'userName',
+    label: '用户',
+    width: 180
+  },
+  {
+    prop: 'content',
+    label: '评论内容',
+    minWidth: 320
+  },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 100,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      pending: { type: 'warning', text: '待审核' },
+      approved: { type: 'success', text: '已通过' },
+      rejected: { type: 'danger', text: '已拒绝' }
+    }
+  },
+  {
+    prop: 'rating',
+    label: '评分',
+    width: 160
+  },
+  {
+    label: '操作',
+    width: 240,
+    fixed: 'right',
+    align: 'center',
+    type: 'actions',
+    actions: [
+      {
+        key: 'approve',
+        text: '通过',
+        type: 'success',
+        size: 'small',
+        show: (row) => row.status === 'pending',
+        onClick: (row) => approveComment(row)
+      },
+      {
+        key: 'reject',
+        text: '拒绝',
+        type: 'danger',
+        size: 'small',
+        show: (row) => row.status === 'pending',
+        onClick: (row) => rejectComment(row)
+      },
+      {
+        key: 'resetStatus',
+        text: '重置',
+        type: 'warning',
+        size: 'small',
+        show: (row) => row.status !== 'pending',
+        onClick: (row) => resetCommentStatus(row)
+      },
+      {
+        key: 'delete',
+        text: '删除',
+        type: 'danger',
+        size: 'small',
+        onClick: (row) => deleteComment(row)
+      }
+    ]
+  }
+]
+
+// ==================== 操作列事件 ====================
+function onActionClick({ action, row }) {
+  switch (action) {
+    case 'approve':
+      approveComment(row)
+      break
+    case 'reject':
+      rejectComment(row)
+      break
+    case 'resetStatus':
+      resetCommentStatus(row)
+      break
+    case 'delete':
+      deleteComment(row)
+      break
+  }
+}
+
+// ==================== 业务操作 ====================
+async function approveComment(comment) {
   try {
     await ElMessageBox.confirm('确认通过这条评论吗？', '确认操作', {
       type: 'success'
-    });
-    
-    comment.status = 'approved';
-    stats.value.pending--;
-    stats.value.approved++;
-    ElMessage.success('评论已通过');
+    })
+
+    comment.status = 'approved'
+    stats.value.pending--
+    stats.value.approved++
+    ElMessage.success('评论已通过')
   } catch {
     // 用户取消
   }
-};
+}
 
-// 拒绝评论
-const rejectComment = async (comment) => {
+async function rejectComment(comment) {
   try {
     const { value: reason } = await ElMessageBox.prompt('请输入拒绝原因', '拒绝评论', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       inputPattern: /.+/,
       inputErrorMessage: '请输入拒绝原因'
-    });
-    
-    comment.status = 'rejected';
-    comment.rejectReason = reason;
-    stats.value.pending--;
-    stats.value.rejected++;
-    ElMessage.success('评论已拒绝');
+    })
+
+    comment.status = 'rejected'
+    comment.rejectReason = reason
+    stats.value.pending--
+    stats.value.rejected++
+    ElMessage.success('评论已拒绝')
   } catch {
     // 用户取消
   }
-};
+}
 
-// 重置评论状态
-const resetCommentStatus = async (comment) => {
+async function resetCommentStatus(comment) {
   try {
     await ElMessageBox.confirm('确认将评论状态重置为待审核吗？', '确认操作', {
       type: 'warning'
-    });
-    
-    const oldStatus = comment.status;
-    comment.status = 'pending';
-    
+    })
+
+    const oldStatus = comment.status
+    comment.status = 'pending'
+
     if (oldStatus === 'approved') {
-      stats.value.approved--;
+      stats.value.approved--
     } else if (oldStatus === 'rejected') {
-      stats.value.rejected--;
+      stats.value.rejected--
     }
-    stats.value.pending++;
-    
-    ElMessage.success('评论状态已重置');
+    stats.value.pending++
+
+    ElMessage.success('评论状态已重置')
   } catch {
     // 用户取消
   }
-};
+}
 
-// 删除评论
-const deleteComment = async (comment) => {
+async function deleteComment(comment) {
   try {
     await ElMessageBox.confirm('确认删除这条评论吗？此操作不可撤销。', '警告', {
       type: 'error',
       confirmButtonText: '确定删除',
       cancelButtonText: '取消'
-    });
-    
-    const index = comments.value.findIndex(c => c.id === comment.id);
+    })
+
+    const index = allComments.value.findIndex((c) => c.id === comment.id)
     if (index !== -1) {
-      comments.value.splice(index, 1);
-      
-      if (comment.status === 'pending') stats.value.pending--;
-      else if (comment.status === 'approved') stats.value.approved--;
-      else if (comment.status === 'rejected') stats.value.rejected--;
-      stats.value.total--;
-      
-      ElMessage.success('评论已删除');
+      allComments.value.splice(index, 1)
+
+      if (comment.status === 'pending') stats.value.pending--
+      else if (comment.status === 'approved') stats.value.approved--
+      else if (comment.status === 'rejected') stats.value.rejected--
+      stats.value.total--
+
+      ElMessage.success('评论已删除')
+      filterAndPaginate()
     }
   } catch {
     // 用户取消
   }
-};
+}
 
-// 批量通过
-const batchApprove = async () => {
+async function batchApprove() {
   try {
-    await ElMessageBox.confirm(`确认通过选中的 ${selectedComments.value.length} 条评论吗？`, '批量操作', {
-      type: 'success'
-    });
-    
-    let count = 0;
-    selectedComments.value.forEach(comment => {
+    await ElMessageBox.confirm(
+      `确认通过选中的 ${selectedComments.value.length} 条评论吗？`,
+      '批量操作',
+      { type: 'success' }
+    )
+
+    let count = 0
+    selectedComments.value.forEach((comment) => {
       if (comment.status === 'pending') {
-        comment.status = 'approved';
-        stats.value.pending--;
-        stats.value.approved++;
-        count++;
+        comment.status = 'approved'
+        stats.value.pending--
+        stats.value.approved++
+        count++
       }
-    });
-    
-    ElMessage.success(`已通过 ${count} 条评论`);
-    selectedComments.value = [];
+    })
+
+    ElMessage.success(`已通过 ${count} 条评论`)
+    selectedComments.value = []
   } catch {
     // 用户取消
   }
-};
+}
 
-// 批量拒绝
-const batchReject = async () => {
+async function batchReject() {
   try {
     const { value: reason } = await ElMessageBox.prompt('请输入拒绝原因', '批量拒绝', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       inputPattern: /.+/,
       inputErrorMessage: '请输入拒绝原因'
-    });
-    
-    let count = 0;
-    selectedComments.value.forEach(comment => {
+    })
+
+    let count = 0
+    selectedComments.value.forEach((comment) => {
       if (comment.status === 'pending') {
-        comment.status = 'rejected';
-        comment.rejectReason = reason;
-        stats.value.pending--;
-        stats.value.rejected++;
-        count++;
+        comment.status = 'rejected'
+        comment.rejectReason = reason
+        stats.value.pending--
+        stats.value.rejected++
+        count++
       }
-    });
-    
-    ElMessage.success(`已拒绝 ${count} 条评论`);
-    selectedComments.value = [];
+    })
+
+    ElMessage.success(`已拒绝 ${count} 条评论`)
+    selectedComments.value = []
   } catch {
     // 用户取消
   }
-};
+}
 
-// 查看文章
-const viewArticle = (articleId) => {
-  router.push(`/knowledge/detail/${articleId}`);
-};
+function viewArticle(articleId) {
+  router.push(`/knowledge/detail/${articleId}`)
+}
 
-// 刷新数据
-const refreshData = async () => {
-  loading.value = true;
-  try {
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    ElMessage.success('数据已刷新');
-  } finally {
-    loading.value = false;
-  }
-};
+function refreshData() {
+  ElMessage.success('数据已刷新')
+}
 
-// 导出评论
-const exportComments = () => {
-  ElMessage.info('导出功能开发中...');
-};
-
-// 分页处理
-const handleSizeChange = () => {
-  pagination.value.current = 1;
-};
-
-const handleCurrentChange = () => {
-  // 分页变化
-};
+function exportComments() {
+  ElMessage.info('导出功能开发中...')
+}
 
 onMounted(() => {
-  // 初始化
-});
+  filterAndPaginate()
+})
 </script>
 
 <style scoped>
@@ -754,17 +788,6 @@ onMounted(() => {
 .stat-label {
   font-size: 14px;
   color: #909399;
-}
-
-/* 筛选卡片 */
-.filter-card {
-  margin-bottom: 20px;
-  border: none;
-  border-radius: 8px;
-}
-
-.filter-form {
-  margin: 0;
 }
 
 /* 评论卡片 */
@@ -871,13 +894,6 @@ onMounted(() => {
   word-break: break-word;
 }
 
-/* 分页 */
-.pagination-wrapper {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 20px;
-}
-
 /* 响应式 */
 @media (max-width: 768px) {
   .comments-management {
@@ -892,15 +908,6 @@ onMounted(() => {
   .stat-cards :deep(.el-col) {
     span: 12 !important;
     margin-bottom: 12px;
-  }
-
-  .filter-form {
-    flex-direction: column;
-  }
-
-  .filter-form :deep(.el-form-item) {
-    width: 100%;
-    margin-right: 0;
   }
 }
 </style>

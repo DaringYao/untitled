@@ -5,65 +5,40 @@
       <template #header>
         <div class="card-header">
           <span>字典类型</span>
+          <el-button
+            v-permission="'dict:add'"
+            type="primary"
+            :icon="Plus"
+            @click="handleTypeAdd"
+          >
+            新增字典类型
+          </el-button>
         </div>
       </template>
 
-      <!-- 查询表单 -->
-      <el-form :model="typeQueryParams" :inline="true" class="query-form">
-        <el-form-item label="字典类型">
-          <el-input v-model="typeQueryParams.dictType" placeholder="请输入字典类型" clearable />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleTypeQuery">查询</el-button>
-          <el-button @click="handleTypeReset">重置</el-button>
-        </el-form-item>
-      </el-form>
+      <!-- 检索栏与表格分离 -->
+      <ghost-table-search
+        v-model="typeSearchParams"
+        :items="typeSearchItems"
+        @search="onTypeSearch"
+        @reset="onTypeReset"
+      />
 
-      <!-- 操作按钮 -->
-      <el-row :gutter="10" class="mb8">
-        <el-col :span="1.5">
-          <el-button type="primary" @click="handleTypeAdd">新增</el-button>
-        </el-col>
-      </el-row>
-
-      <!-- 数据表格 -->
-      <el-table 
-        :data="typeTableData" 
-        v-loading="typeLoading" 
-        border 
-        stripe 
-        highlight-current-row
-        @current-change="handleTypeSelect"
-        style="width: 100%"
-      >
-        <el-table-column label="字典类型" prop="dictType" width="200" />
-        <el-table-column label="字典名称" prop="dictName" width="200" />
-        <el-table-column label="状态" width="100" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'danger'">
-              {{ row.status === 1 ? '启用' : '禁用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="备注" prop="remark" show-overflow-tooltip />
-        <el-table-column label="操作" width="150" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="handleTypeEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleTypeDelete(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <!-- 分页 -->
-      <el-pagination
-        v-model:current-page="typeQueryParams.pageNum"
-        v-model:page-size="typeQueryParams.pageSize"
+      <ghost-table
+        :data="typeTableData"
+        :columns="typeColumns"
+        :loading="typeLoading"
         :total="typeTotal"
-        :page-sizes="[10, 20, 50, 100]"
-        layout="total, sizes, prev, pager, next, jumper"
-        @size-change="handleTypeQuery"
-        @current-change="handleTypeQuery"
-        class="pagination"
+        :page-num="typeQueryParams.pageNum"
+        :page-size="typeQueryParams.pageSize"
+        :row-key="'dictType'"
+        :highlight-current-row="true"
+        :border="true"
+        :stripe="true"
+        @page-change="handleTypePageChange"
+        @size-change="handleTypeSizeChange"
+        @current-change="onTypeSelect"
+        @row-click="onTypeSelect"
       />
     </el-card>
 
@@ -72,61 +47,61 @@
       <template #header>
         <div class="card-header">
           <span>字典数据 - {{ selectedType?.dictType || '请选择字典类型' }}</span>
+          <el-button
+            v-permission="'dict:add'"
+            type="primary"
+            :icon="Plus"
+            :disabled="!selectedType"
+            @click="handleDataAdd"
+          >
+            新增字典数据
+          </el-button>
         </div>
       </template>
 
-      <!-- 查询表单 -->
-      <el-form :model="dataQueryParams" :inline="true" class="query-form">
-        <el-form-item label="字典键">
-          <el-input v-model="dataQueryParams.dictKey" placeholder="请输入字典键" clearable />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleDataQuery">查询</el-button>
-          <el-button @click="handleDataReset">重置</el-button>
-        </el-form-item>
-      </el-form>
-
-      <!-- 操作按钮 -->
-      <el-row :gutter="10" class="mb8">
-        <el-col :span="1.5">
-          <el-button type="primary" @click="handleDataAdd" :disabled="!selectedType">新增</el-button>
-        </el-col>
-      </el-row>
-
-      <!-- 数据表格 -->
-      <el-table :data="dataTableData" v-loading="dataLoading" border stripe>
-        <el-table-column label="ID" prop="id" width="80" />
-        <el-table-column label="字典键" prop="dictKey" width="120" />
-        <el-table-column label="字典值" prop="dictValue" width="200" />
-        <el-table-column label="字典标签" prop="dictLabel" width="150" />
-        <el-table-column label="排序" prop="sort" width="80" />
-        <el-table-column label="状态" width="80" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'danger'">
-              {{ row.status === 1 ? '启用' : '禁用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="备注" prop="remark" show-overflow-tooltip />
-        <el-table-column label="操作" width="150" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="handleDataEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDataDelete(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <!-- 分页 -->
-      <el-pagination
-        v-model:current-page="dataQueryParams.pageNum"
-        v-model:page-size="dataQueryParams.pageSize"
-        :total="dataTotal"
-        :page-sizes="[10, 20, 50, 100]"
-        layout="total, sizes, prev, pager, next, jumper"
-        @size-change="handleDataQuery"
-        @current-change="handleDataQuery"
-        class="pagination"
+      <!-- 检索栏与表格分离 -->
+      <ghost-table-search
+        v-model="dataSearchParams"
+        :items="dataSearchItems"
+        @search="onDataSearch"
+        @reset="onDataReset"
       />
+
+      <ghost-table
+        :data="dataTableData"
+        :columns="dataColumns"
+        :loading="dataLoading"
+        :total="dataTotal"
+        :page-num="dataQueryParams.pageNum"
+        :page-size="dataQueryParams.pageSize"
+        :row-key="'id'"
+        :border="true"
+        :stripe="true"
+        @page-change="handleDataPageChange"
+        @size-change="handleDataSizeChange"
+        @action-click="onDataActionClick"
+      >
+        <template #column-actions="{ row }">
+          <el-button
+            v-permission="'dict:edit'"
+            link
+            type="primary"
+            size="small"
+            @click="onDataActionClick({ action: 'edit', row })"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-permission="'dict:delete'"
+            link
+            type="danger"
+            size="small"
+            @click="onDataActionClick({ action: 'delete', row })"
+          >
+            删除
+          </el-button>
+        </template>
+      </ghost-table>
     </el-card>
 
     <!-- 字典类型对话框 -->
@@ -193,41 +168,74 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getDictList, createDict, updateDict, deleteDict, getDictByType } from '@/api/dict'
+import { Plus } from '@element-plus/icons-vue'
+import { getDictList, createDict, updateDict, deleteDict } from '@/api/dict'
 
-// ==================== 字典类型管理 ====================
+// ==================== 字典类型表格 ====================
+const typeSearchParams = reactive({ dictType: '' })
+const typeSearchItems = [
+  { key: 'dictType', label: '字典类型', type: 'input', placeholder: '请输入字典类型', width: 240 }
+]
+const typeQueryParams = reactive({ pageNum: 1, pageSize: 10 })
 const typeLoading = ref(false)
 const typeTableData = ref([])
 const typeTotal = ref(0)
-const typeDialogVisible = ref(false)
-const typeDialogTitle = ref('')
-const isTypeEdit = ref(false)
-const typeFormRef = ref(null)
 
-const typeQueryParams = reactive({
-  dictType: '',
-  pageNum: 1,
-  pageSize: 10
-})
+const typeColumns = [
+  { prop: 'dictType', label: '字典类型', width: 200 },
+  { prop: 'dictName', label: '字典名称', width: 200 },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 100,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      1: { type: 'success', text: '启用' },
+      0: { type: 'danger', text: '禁用' }
+    }
+  },
+  { prop: 'remark', label: '备注', showOverflowTooltip: true },
+  {
+    label: '操作',
+    width: 150,
+    align: 'center',
+    type: 'actions',
+    actions: [
+      { key: 'type-edit', text: '编辑', permission: 'dict:edit' },
+      { key: 'type-delete', text: '删除', permission: 'dict:delete' }
+    ]
+  }
+]
 
-const typeForm = reactive({
-  dictType: '',
-  dictName: '',
-  status: 1,
-  remark: ''
-})
-
-const typeRules = {
-  dictType: [{ required: true, message: '请输入字典类型', trigger: 'blur' }],
-  dictName: [{ required: true, message: '请输入字典名称', trigger: 'blur' }]
+async function onTypeSearch(payload) {
+  typeQueryParams.pageNum = 1
+  await loadTypeData(payload)
+}
+async function onTypeReset() {
+  typeQueryParams.pageNum = 1
+  await loadTypeData({ pageNum: 1, pageSize: 10 })
+}
+async function handleTypePageChange(page) {
+  typeQueryParams.pageNum = page
+  await loadTypeData(getTypePayload())
+}
+async function handleTypeSizeChange(size) {
+  typeQueryParams.pageSize = size
+  typeQueryParams.pageNum = 1
+  await loadTypeData(getTypePayload())
 }
 
-// 查询字典类型列表
-const handleTypeQuery = async () => {
+function getTypePayload() {
+  const p = { ...typeSearchParams, ...typeQueryParams }
+  if (p.dictType === '') delete p.dictType
+  return p
+}
+
+async function loadTypeData(params) {
   typeLoading.value = true
   try {
-    const res = await getDictList(typeQueryParams)
-    // 对字典类型去重
+    const res = await getDictList(params || getTypePayload())
     const uniqueTypes = []
     const seen = new Set()
     res.records.forEach(record => {
@@ -243,105 +251,174 @@ const handleTypeQuery = async () => {
     })
     typeTableData.value = uniqueTypes
     typeTotal.value = res.total || 0
-  } catch (error) {
-    ElMessage.error('查询失败: ' + error.message)
+  } catch (err) {
+    ElMessage.error('查询失败: ' + err.message)
   } finally {
     typeLoading.value = false
   }
 }
 
-// 重置
-const handleTypeReset = () => {
-  typeQueryParams.dictType = ''
-  typeQueryParams.pageNum = 1
-  handleTypeQuery()
+// ==================== 字典类型对话框 ====================
+const typeDialogVisible = ref(false)
+const typeDialogTitle = ref('')
+const isTypeEdit = ref(false)
+const typeFormRef = ref(null)
+const typeForm = reactive({ dictType: '', dictName: '', status: 1, remark: '' })
+const typeRules = {
+  dictType: [{ required: true, message: '请输入字典类型', trigger: 'blur' }],
+  dictName: [{ required: true, message: '请输入字典名称', trigger: 'blur' }]
 }
 
-// 新增
-const handleTypeAdd = () => {
+function handleTypeAdd() {
   typeDialogTitle.value = '新增字典类型'
   isTypeEdit.value = false
-  Object.assign(typeForm, {
-    dictType: '',
-    dictName: '',
-    status: 1,
-    remark: ''
-  })
+  Object.assign(typeForm, { dictType: '', dictName: '', status: 1, remark: '' })
   typeDialogVisible.value = true
 }
 
-// 编辑
-const handleTypeEdit = (row) => {
-  typeDialogTitle.value = '编辑字典类型'
-  isTypeEdit.value = true
-  Object.assign(typeForm, row)
-  typeDialogVisible.value = true
-}
-
-// 提交表单
-const submitTypeForm = async () => {
+async function submitTypeForm() {
   if (!typeFormRef.value) return
-  
   await typeFormRef.value.validate(async (valid) => {
-    if (valid) {
-      try {
-        if (isTypeEdit.value) {
-          ElMessage.success('更新成功')
-        } else {
-          ElMessage.success('新增成功')
-        }
-        typeDialogVisible.value = false
-        handleTypeQuery()
-      } catch (error) {
-        ElMessage.error('操作失败: ' + error.message)
+    if (!valid) return
+    try {
+      if (isTypeEdit.value) {
+        ElMessage.success('更新成功')
+      } else {
+        ElMessage.success('新增成功')
       }
+      typeDialogVisible.value = false
+      await loadTypeData(getTypePayload())
+    } catch (err) {
+      ElMessage.error('操作失败: ' + err.message)
     }
   })
 }
 
-// 删除
-const handleTypeDelete = async (row) => {
+async function onTypeActionClick({ action, row }) {
+  if (action === 'type-edit') {
+    typeDialogTitle.value = '编辑字典类型'
+    isTypeEdit.value = true
+    Object.assign(typeForm, row)
+    typeDialogVisible.value = true
+  } else if (action === 'type-delete') {
+    await handleTypeDelete(row)
+  }
+}
+
+// ==================== 选中字典类型 → 联动下方表格 ====================
+const selectedType = ref(null)
+function onTypeSelect(row) {
+  if (!row || !row.dictType) return
+  selectedType.value = row
+  dataSearchParams.dictType = row.dictType
+  dataQueryParams.pageNum = 1
+  loadDataData()
+}
+
+async function handleTypeDelete(row) {
   try {
-    await ElMessageBox.confirm(`确认删除字典类型 "${row.dictType}" 吗？`, '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    
+    await ElMessageBox.confirm(`确认删除字典类型 "${row.dictType}" 吗？`, '提示', { type: 'warning' })
     ElMessage.success('删除成功')
-    handleTypeQuery()
-  } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error('删除失败: ' + error.message)
+    await loadTypeData(getTypePayload())
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error('删除失败: ' + err.message)
     }
   }
 }
 
-// 选中字典类型
-const selectedType = ref(null)
-const handleTypeSelect = (row) => {
-  selectedType.value = row
-  dataQueryParams.dictType = row?.dictType || ''
-  dataQueryParams.pageNum = 1
-  handleDataQuery()
-}
-
-// ==================== 字典数据管理 ====================
+// ==================== 字典数据表格 ====================
+const dataSearchParams = reactive({ dictType: '', dictKey: '' })
+const dataSearchItems = [
+  { key: 'dictType', label: '字典类型', type: 'input', width: 200 },
+  { key: 'dictKey', label: '字典键', type: 'input', placeholder: '请输入字典键', width: 200 }
+]
+const dataQueryParams = reactive({ pageNum: 1, pageSize: 10 })
 const dataLoading = ref(false)
 const dataTableData = ref([])
 const dataTotal = ref(0)
+
+const dataColumns = [
+  { prop: 'id', label: 'ID', width: 80 },
+  { prop: 'dictKey', label: '字典键', width: 120 },
+  { prop: 'dictValue', label: '字典值', width: 200 },
+  { prop: 'dictLabel', label: '字典标签', width: 150 },
+  { prop: 'sort', label: '排序', width: 80 },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 80,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      1: { type: 'success', text: '启用' },
+      0: { type: 'danger', text: '禁用' }
+    }
+  },
+  { prop: 'remark', label: '备注', showOverflowTooltip: true },
+  {
+    label: '操作',
+    width: 150,
+    align: 'center',
+    type: 'actions',
+    actions: [
+      { key: 'edit', text: '编辑', permission: 'dict:edit' },
+      { key: 'delete', text: '删除', permission: 'dict:delete' }
+    ]
+  }
+]
+
+async function onDataSearch(payload) {
+  dataQueryParams.pageNum = 1
+  await loadDataData(payload)
+}
+async function onDataReset() {
+  dataQueryParams.pageNum = 1
+  await loadDataData({ dictType: selectedType.value?.dictType || '', pageNum: 1, pageSize: 10 })
+}
+async function handleDataPageChange(page) {
+  dataQueryParams.pageNum = page
+  await loadDataData(getDataPayload())
+}
+async function handleDataSizeChange(size) {
+  dataQueryParams.pageSize = size
+  dataQueryParams.pageNum = 1
+  await loadDataData(getDataPayload())
+}
+
+function getDataPayload() {
+  const p = {
+    dictType: dataSearchParams.dictType || selectedType.value?.dictType || '',
+    dictKey: dataSearchParams.dictKey,
+    ...dataQueryParams
+  }
+  if (p.dictKey === '') delete p.dictKey
+  return p
+}
+
+async function loadDataData(params) {
+  if (!dataSearchParams.dictType && !selectedType.value?.dictType) {
+    dataTableData.value = []
+    dataTotal.value = 0
+    return
+  }
+  dataLoading.value = true
+  try {
+    const res = await getDictList(params || getDataPayload())
+    dataTableData.value = res.records || []
+    dataTotal.value = res.total || 0
+  } catch (err) {
+    ElMessage.error('查询失败: ' + err.message)
+  } finally {
+    dataLoading.value = false
+  }
+}
+
+// ==================== 字典数据对话框 ====================
 const dataDialogVisible = ref(false)
 const dataDialogTitle = ref('')
 const isDataEdit = ref(false)
 const dataFormRef = ref(null)
-
-const dataQueryParams = reactive({
-  dictType: '',
-  dictKey: '',
-  pageNum: 1,
-  pageSize: 10
-})
-
 const dataForm = reactive({
   id: null,
   dictType: '',
@@ -352,42 +429,13 @@ const dataForm = reactive({
   status: 1,
   remark: ''
 })
-
 const dataRules = {
   dictKey: [{ required: true, message: '请输入字典键', trigger: 'blur' }],
   dictValue: [{ required: true, message: '请输入字典值', trigger: 'blur' }],
   dictLabel: [{ required: true, message: '请输入字典标签', trigger: 'blur' }]
 }
 
-// 查询字典数据列表
-const handleDataQuery = async () => {
-  if (!dataQueryParams.dictType) {
-    dataTableData.value = []
-    dataTotal.value = 0
-    return
-  }
-
-  dataLoading.value = true
-  try {
-    const res = await getDictList(dataQueryParams)
-    dataTableData.value = res.records || []
-    dataTotal.value = res.total || 0
-  } catch (error) {
-    ElMessage.error('查询失败: ' + error.message)
-  } finally {
-    dataLoading.value = false
-  }
-}
-
-// 重置
-const handleDataReset = () => {
-  dataQueryParams.dictKey = ''
-  dataQueryParams.pageNum = 1
-  handleDataQuery()
-}
-
-// 新增
-const handleDataAdd = () => {
+function handleDataAdd() {
   dataDialogTitle.value = '新增字典数据'
   isDataEdit.value = false
   Object.assign(dataForm, {
@@ -403,58 +451,52 @@ const handleDataAdd = () => {
   dataDialogVisible.value = true
 }
 
-// 编辑
-const handleDataEdit = (row) => {
-  dataDialogTitle.value = '编辑字典数据'
-  isDataEdit.value = true
-  Object.assign(dataForm, row)
-  dataDialogVisible.value = true
+async function onDataActionClick({ action, row }) {
+  if (action === 'edit') {
+    dataDialogTitle.value = '编辑字典数据'
+    isDataEdit.value = true
+    Object.assign(dataForm, row)
+    dataDialogVisible.value = true
+  } else if (action === 'delete') {
+    await handleDataDelete(row)
+  }
 }
 
-// 提交表单
-const submitDataForm = async () => {
+async function submitDataForm() {
   if (!dataFormRef.value) return
-  
   await dataFormRef.value.validate(async (valid) => {
-    if (valid) {
-      try {
-        if (isDataEdit.value) {
-          await updateDict(dataForm.id, dataForm)
-          ElMessage.success('更新成功')
-        } else {
-          await createDict(dataForm)
-          ElMessage.success('新增成功')
-        }
-        dataDialogVisible.value = false
-        handleDataQuery()
-      } catch (error) {
-        ElMessage.error('操作失败: ' + error.message)
+    if (!valid) return
+    try {
+      if (isDataEdit.value) {
+        await updateDict(dataForm.id, dataForm)
+        ElMessage.success('更新成功')
+      } else {
+        await createDict(dataForm)
+        ElMessage.success('新增成功')
       }
+      dataDialogVisible.value = false
+      await loadDataData(getDataPayload())
+    } catch (err) {
+      ElMessage.error('操作失败: ' + err.message)
     }
   })
 }
 
-// 删除
-const handleDataDelete = async (row) => {
+async function handleDataDelete(row) {
   try {
-    await ElMessageBox.confirm(`确认删除字典 "${row.dictType}/${row.dictKey}" 吗？`, '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    
+    await ElMessageBox.confirm(`确认删除字典 "${row.dictType}/${row.dictKey}" 吗？`, '提示', { type: 'warning' })
     await deleteDict(row.id)
     ElMessage.success('删除成功')
-    handleDataQuery()
-  } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error('删除失败: ' + error.message)
+    await loadDataData(getDataPayload())
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error('删除失败: ' + err.message)
     }
   }
 }
 
 onMounted(() => {
-  handleTypeQuery()
+  loadTypeData(getTypePayload())
 })
 </script>
 
@@ -462,34 +504,17 @@ onMounted(() => {
 .dict-container {
   padding: 20px;
 }
-
 .dict-type-card {
   margin-bottom: 20px;
 }
-
 .dict-data-card {
   margin-bottom: 20px;
 }
-
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-weight: bold;
   font-size: 16px;
-}
-
-.query-form {
-  margin-bottom: 20px;
-}
-
-.mb8 {
-  margin-bottom: 8px;
-}
-
-.pagination {
-  margin-top: 20px;
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

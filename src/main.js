@@ -9,6 +9,10 @@ import * as echarts from 'echarts';
 import {createPinia} from 'pinia';
 import permission from './directives/permission'
 
+// 全局公共组件
+import GhostTable from './components/Table/index.vue'
+import GhostTableSearch from './components/TableSearch/index.vue'
+
 const app = createApp(App)
     .use(createPinia());
 app.config.globalProperties.$echarts = echarts;
@@ -19,5 +23,9 @@ app.use(ElementPlus); // 注册 Element Plus
 
 // 注册全局指令
 app.directive('permission', permission)
+
+// 注册全局公共组件
+app.component('GhostTable', GhostTable)
+app.component('GhostTableSearch', GhostTableSearch)
 
 app.mount('#app')

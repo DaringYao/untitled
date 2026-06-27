@@ -97,10 +97,19 @@
         </el-form>
         
         <div class="demo-info">
-          <el-divider content-position="center">测试账号</el-divider>
+          <el-divider content-position="center">测试账号（点击自动填充）</el-divider>
           <div class="demo-accounts">
-            <el-tag type="success" effect="plain">管理员：admin / admin123</el-tag>
-            <el-tag type="info" effect="plain">用户：user / user123</el-tag>
+            <el-tag
+              v-for="acc in DEMO_ACCOUNTS"
+              :key="acc.username"
+              :type="acc.type"
+              effect="plain"
+              class="demo-account-tag"
+              :title="`点击填充 ${acc.username} / ${acc.password}`"
+              @click="fillAccount(acc)"
+            >
+              {{ acc.label }}：{{ acc.username }} / {{ acc.password }}
+            </el-tag>
           </div>
         </div>
         
@@ -133,6 +142,28 @@ const loginForm = reactive({
 
 const rememberMe = ref(false)
 const loading = ref(false)
+
+/**
+ * 测试账号列表：点击账号标签即可一键填充到表单
+ * 说明：与模板中 v-for="acc in DEMO_ACCOUNTS" 联动
+ */
+const DEMO_ACCOUNTS = [
+  { label: '管理员', username: 'admin', password: 'admin123', type: 'success' },
+  { label: '用户',   username: 'user',  password: 'user123',  type: 'info'    }
+]
+
+/**
+ * 点击账号标签时的填充逻辑
+ * 1. 同步写入 loginForm（reactive 会自动更新输入框 v-model）
+ * 2. 调用 clearValidate 清除可能残留的表单校验错误状态
+ * 3. 给出轻量反馈
+ */
+function fillAccount(acc) {
+  loginForm.username = acc.username
+  loginForm.password = acc.password
+  formRef.value?.clearValidate?.(['username', 'password'])
+  ElMessage.success(`已填充${acc.label}账号：${acc.username}`)
+}
 
 // 表单验证规则
 const rules = {
@@ -252,17 +283,20 @@ initRememberMe()
 </script>
 
 <style scoped>
+/* 整体背景统一为紫蓝渐变 —— 只有“账号登录”卡片为白色 */
 .login-wrapper {
   display: flex;
   min-height: 100vh;
   width: 100%;
   overflow: hidden;
+  position: relative;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
 }
 
-/* 左侧装饰区域 */
+/* 左侧装饰区域：背景透明，沿用外层渐变 */
 .login-left {
   flex: 1;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: transparent;
   position: relative;
   display: flex;
   align-items: center;
@@ -298,14 +332,14 @@ initRememberMe()
 }
 
 .logo-section {
-  margin-bottom: 80px;
+  margin-bottom: 64px;
   text-align: center;
 }
 
 .main-logo {
-  width: 180px;
+  width: 168px;
   height: auto;
-  margin-bottom: 30px;
+  margin-bottom: 26px;
   filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.2));
   animation: logoFloat 3s ease-in-out infinite;
 }
@@ -320,78 +354,124 @@ initRememberMe()
 }
 
 .system-title {
-  font-size: 42px;
+  font-size: 38px;
   font-weight: 700;
-  margin-bottom: 15px;
+  margin-bottom: 12px;
+  letter-spacing: 1px;
   text-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
 }
 
 .system-desc {
-  font-size: 18px;
+  font-size: 16px;
   opacity: 0.9;
-  letter-spacing: 2px;
+  letter-spacing: 3px;
+  font-weight: 500;
 }
 
 .feature-list {
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: 24px;
 }
 
+/* 左侧 feature 卡片：与右侧 .login-container 共享同一套设计 token
+   - 18px / hover 26px 圆角
+   - cubic-bezier(0.175, 0.885, 0.32, 1.275) 弹性过渡
+   - inset 高光 + drop shadow 三重叠加 */
 .feature-item {
   display: flex;
   align-items: center;
-  gap: 20px;
-  background: rgba(255, 255, 255, 0.1);
-  padding: 25px;
-  border-radius: 15px;
-  backdrop-filter: blur(10px);
-  transition: all 0.3s ease;
+  gap: 22px;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 24px 28px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: border-radius 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              background 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              box-shadow 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              border-color 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28),
+              0 0.3em 1.2em rgba(0, 0, 0, 0.18);
 }
 
 .feature-item:hover {
-  background: rgba(255, 255, 255, 0.15);
-  transform: translateX(10px);
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.35);
+  border-radius: 26px;
+  transform: translateX(8px) translateY(-2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4),
+              0 0.5em 1.8em rgba(0, 0, 0, 0.28);
 }
 
 .feature-icon {
-  font-size: 40px;
+  font-size: 36px;
   color: white;
   background: rgba(255, 255, 255, 0.2);
-  padding: 15px;
+  padding: 14px;
   border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .feature-text h3 {
   font-size: 20px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   font-weight: 600;
+  letter-spacing: 0.5px;
 }
 
 .feature-text p {
   font-size: 14px;
   opacity: 0.85;
+  letter-spacing: 0.3px;
 }
 
-/* 右侧登录区域 */
+/* 右侧登录区域：背景透明，沿用外层渐变；只有中间的 .login-container 为白色 */
 .login-right {
-  flex: 0 0 550px;
-  background: #ffffff;
+  flex: 0 0 560px;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 40px;
-  box-shadow: -10px 0 30px rgba(0, 0, 0, 0.1);
+  position: relative;
 }
 
+/* Uiverse 风格登录卡片（absoluteSTrange）
+   关键点：
+   1. inset + 2px 实线边 + drop shadow 三重阴影叠加
+   2. cubic-bezier(0.175, 0.885, 0.32, 1.275) 弹性过渡曲线
+   3. hover 时圆角变大、阴影变深，呈现“悬浮、轻盈”的观感
+   4. 背景是紫蓝渐变时需要加深阴影，才能让白卡明显“浮”出 */
 .login-container {
   width: 100%;
   max-width: 420px;
+  padding: 40px 32px 28px;
+  background: #ffffff;
+  border-radius: 18px;
+  transition: border-radius 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              box-shadow 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  box-shadow: inset 0 -3em 3em rgba(102, 126, 234, 0.04),
+              0 0 0 1px rgba(255, 255, 255, 0.5),
+              0 0.8em 2.5em rgba(102, 126, 234, 0.35),
+              0 0.3em 1em rgba(0, 0, 0, 0.18);
+}
+
+.login-container:hover {
+  border-radius: 26px;
+  transform: translateY(-3px);
+  box-shadow: inset 0 -3em 3em rgba(102, 126, 234, 0.06),
+              0 0 0 1px rgba(255, 255, 255, 0.6),
+              0 1em 3.5em rgba(102, 126, 234, 0.45),
+              0 0.4em 1.2em rgba(0, 0, 0, 0.22);
 }
 
 .form-header {
   text-align: center;
-  margin-bottom: 45px;
+  margin-bottom: 36px;
 }
 
 .form-header h2 {
@@ -408,14 +488,14 @@ initRememberMe()
 }
 
 .login-form {
-  margin-bottom: 30px;
+  margin-bottom: 24px;
 }
 
 .form-options {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 30px;
+  margin-bottom: 28px;
 }
 
 .login-btn {
@@ -424,37 +504,53 @@ initRememberMe()
   font-size: 18px;
   font-weight: 600;
   letter-spacing: 2px;
-  border-radius: 8px;
-  transition: all 0.3s ease;
+  border-radius: 10px;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 .login-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
+  box-shadow: 0 8px 20px rgba(102, 126, 234, 0.35);
 }
 
 .demo-info {
-  margin-top: 40px;
+  margin-top: 28px;
 }
 
 .demo-accounts {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 18px;
 }
 
-.demo-accounts .el-tag {
+.demo-account-tag {
   width: 100%;
   justify-content: center;
   padding: 12px;
   font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              box-shadow 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              filter 0.3s ease;
+}
+
+.demo-account-tag:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.05);
+  box-shadow: 0 6px 16px rgba(102, 126, 234, 0.25);
+}
+
+.demo-account-tag:active {
+  transform: translateY(0);
+  filter: brightness(0.98);
 }
 
 .footer-text {
   text-align: center;
-  margin-top: 40px;
-  padding-top: 30px;
+  margin-top: 28px;
+  padding-top: 22px;
   border-top: 1px solid #eee;
 }
 
@@ -478,19 +574,11 @@ initRememberMe()
   .login-left {
     display: none;
   }
-  
+
   .login-right {
     flex: 1;
-  }
-  
-  .login-wrapper {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  }
-  
-  .login-right {
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(10px);
-    box-shadow: none;
+    /* 桌面/移动端同一套背景；白卡 .login-container 自己负责悬浮 */
+    background: transparent;
   }
 }
 

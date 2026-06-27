@@ -6,7 +6,15 @@
         <h2>分类管理</h2>
         <p class="subtitle">配置知识库的分组维度，自定义标签颜色与显示优先级</p>
       </div>
-      <el-button type="primary" icon="Plus" size="large" @click="openAddDialog">新增分类</el-button>
+      <el-button
+        v-permission="['knowledge:category:create']"
+        type="primary"
+        icon="Plus"
+        size="large"
+        @click="openAddDialog"
+      >
+        新增分类
+      </el-button>
     </div>
 
     <!-- 顶部统计卡片 -->
@@ -39,7 +47,7 @@
             <el-icon class="stat-icon"><Star /></el-icon>
             <div class="stat-info">
               <div class="label">活跃分类</div>
-              <div class="value">{{ categories.filter(c => c.count > 0).length }}</div>
+              <div class="value">{{ activeCount }}</div>
             </div>
           </div>
         </el-card>
@@ -50,7 +58,7 @@
             <el-icon class="stat-icon"><PieChart /></el-icon>
             <div class="stat-info">
               <div class="label">平均负载</div>
-              <div class="value">{{ (totalCount / (categories.length || 1)).toFixed(1) }}</div>
+              <div class="value">{{ averageLoad }}</div>
             </div>
           </div>
         </el-card>
@@ -66,31 +74,45 @@
             <div class="card-header">
               <span class="header-title">所有分类</span>
               <div class="header-ops">
-                <el-input v-model="quickSearch" placeholder="快速过滤..." size="small" clearable style="width: 200px" prefix-icon="Search" />
+                <el-input
+                  v-model="searchParams.keyword"
+                  placeholder="快速过滤..."
+                  size="small"
+                  clearable
+                  style="width: 200px"
+                  prefix-icon="Search"
+                />
               </div>
             </div>
           </template>
-          <el-table :data="filteredCategories" border stripe style="width: 100%">
-            <el-table-column prop="sort" label="排序" width="80" align="center" sortable />
-            <el-table-column prop="name" label="名称" width="150">
-              <template #default="{ row }">
-                <el-tag :type="row.type" effect="dark" size="small">{{ row.name }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="value" label="标识码" width="120" />
-            <el-table-column prop="count" label="内容量" width="100" align="center">
-              <template #default="{ row }">
-                <span class="count-value">{{ row.count }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="description" label="描述说明" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" align="center" fixed="right">
-              <template #default="{ row }">
-                <el-button type="primary" link size="small" @click="editCategory(row)">编辑</el-button>
-                <el-button type="danger" link size="small" @click="deleteCategory(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
+          <!-- 检索栏（独立）与表格分离 -->
+          <ghost-table-search
+            v-model="searchParams"
+            :items="searchItems"
+            @search="onSearch"
+            @reset="onSearchReset"
+          />
+
+          <ghost-table
+            :data="tableData"
+            :columns="columns"
+            :loading="loading"
+            :total="total"
+            :page-num="queryParams.pageNum"
+            :page-size="queryParams.pageSize"
+            :row-key="'id'"
+            :pagination="false"
+            @action-click="onActionClick"
+          >
+            <template #column-name="{ row }">
+              <el-tag :type="row.type" effect="dark" size="small">
+                {{ row.name }}
+              </el-tag>
+            </template>
+            <template #column-count="{ row }">
+              <span class="count-value">{{ row.count }}</span>
+            </template>
+          </ghost-table>
         </el-card>
       </el-col>
 
@@ -104,7 +126,11 @@
                 <span>{{ cat.name }}</span>
                 <span>{{ getPercentage(cat.count) }}%</span>
               </div>
-              <el-progress :percentage="getPercentage(cat.count)" :color="getProgressColor(cat.type)" :show-text="false" />
+              <el-progress
+                :percentage="getPercentage(cat.count)"
+                :color="getProgressColor(cat.type)"
+                :show-text="false"
+              />
             </div>
           </div>
         </el-card>
@@ -113,7 +139,9 @@
           <template #header>颜色视觉规范</template>
           <div class="color-guide">
             <div v-for="type in tagTypes" :key="type.value" class="guide-item">
-              <el-tag :type="type.value" effect="dark" size="small">{{ type.label.split(' ')[0] }}</el-tag>
+              <el-tag :type="type.value" effect="dark" size="small">
+                {{ type.label.split(' ')[0] }}
+              </el-tag>
               <span class="guide-desc">{{ getSuggestUse(type.value) }}</span>
             </div>
           </div>
@@ -173,23 +201,219 @@
       </el-form>
       <template #footer>
         <el-button @click="handleDialogClose">取消</el-button>
-        <el-button type="primary" @click="submitForm" :loading="submitting">确定</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { Document, Grid, Star, PieChart } from '@element-plus/icons-vue';
-import { getCategoryList, createCategory, updateCategory, deleteCategory as deleteCategoryApi } from '@/api/knowledge';
+import { ref, reactive, computed, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Document, Grid, Star, PieChart } from '@element-plus/icons-vue'
+import { useTable } from '@/composables/useTable'
+import { useTableSearch } from '@/composables/useTableSearch'
+import {
+  getCategoryList,
+  createCategory,
+  updateCategory,
+  deleteCategory as deleteCategoryApi
+} from '@/api/knowledge'
 
-const dialogVisible = ref(false);
-const isEdit = ref(false);
-const submitting = ref(false);
-const formRef = ref(null);
-const quickSearch = ref('');
+// ==================== useTable（基础状态） ====================
+const {
+  loading,
+  tableData,
+  total,
+  queryParams,
+  loadData,
+  handleQuery,
+  handleDelete
+} = useTable({
+  fetchApi: async () => {
+    // 分类数据不分页，本地全量加载 + 内存过滤
+    const res = await getCategoryList()
+    return res
+  },
+  defaultQueryParams: { pageNum: 1, pageSize: 1000 },
+  autoLoad: false
+})
+
+// ==================== 检索栏 ====================
+const searchParams = reactive({ keyword: '' })
+const searchItems = [
+  {
+    key: 'keyword',
+    label: '关键字',
+    type: 'input',
+    placeholder: '搜索分类名称或标识',
+    clearable: true,
+    width: 260
+  }
+]
+
+// ==================== 业务数据 ====================
+const categories = ref([])
+
+// ==================== 统计计算 ====================
+const totalCount = computed(() => categories.value.reduce((sum, cat) => sum + cat.count, 0))
+const activeCount = computed(() => categories.value.filter((c) => c.count > 0).length)
+const averageLoad = computed(() => (totalCount.value / (categories.value.length || 1)).toFixed(1))
+
+const sortedCategories = computed(() => [...categories.value].sort((a, b) => a.sort - b.sort))
+
+function getPercentage(count) {
+  if (totalCount.value === 0) return 0
+  return Math.round((count / totalCount.value) * 100)
+}
+
+function getProgressColor(type) {
+  const colors = {
+    primary: '#409eff',
+    success: '#67c23a',
+    info: '#909399',
+    warning: '#e6a23c',
+    danger: '#f56c6c'
+  }
+  return colors[type] || '#409eff'
+}
+
+function getSuggestUse(type) {
+  const map = {
+    primary: '核心技术、主要分类',
+    success: '生活方式、已完成',
+    info: '辅助说明、默认通用',
+    warning: '后端架构、待定事项',
+    danger: '紧急预警、高优修复'
+  }
+  return map[type] || ''
+}
+
+const tagTypes = [
+  { label: '主要 (蓝色)', value: 'primary' },
+  { label: '成功 (绿色)', value: 'success' },
+  { label: '信息 (灰色)', value: 'info' },
+  { label: '警告 (橙色)', value: 'warning' },
+  { label: '危险 (红色)', value: 'danger' }
+]
+
+// ==================== 列定义（声明式） ====================
+const columns = [
+  { prop: 'sort', label: '排序', width: 80, align: 'center', sortable: true },
+  { prop: 'name', label: '名称', minWidth: 150 },
+  { prop: 'value', label: '标识码', width: 140 },
+  { prop: 'count', label: '内容量', width: 100, align: 'center' },
+  { prop: 'description', label: '描述说明', minWidth: 200, showOverflowTooltip: true },
+  {
+    label: '操作',
+    width: 160,
+    fixed: 'right',
+    align: 'center',
+    type: 'actions',
+    actions: [
+      {
+        key: 'edit',
+        text: '编辑',
+        type: 'primary',
+        permission: 'knowledge:category:edit',
+        onClick: (row) => editCategory(row)
+      },
+      {
+        key: 'delete',
+        text: '删除',
+        type: 'danger',
+        permission: 'knowledge:category:delete',
+        onClick: (row) => onDeleteClick(row)
+      }
+    ]
+  }
+]
+
+// ==================== useTableSearch 检索逻辑 ====================
+function filterAndRender() {
+  const kw = (searchParams.keyword || '').toLowerCase().trim()
+  let list = [...categories.value].sort((a, b) => a.sort - b.sort)
+  if (kw) {
+    list = list.filter(
+      (c) =>
+        (c.name || '').toLowerCase().includes(kw) ||
+        (c.value || '').toLowerCase().includes(kw)
+    )
+  }
+  tableData.value = list
+  total.value = list.length
+}
+
+const search = useTableSearch({
+  searchParams,
+  items: searchItems,
+  defaults: { keyword: '' },
+  onSearch: () => {
+    filterAndRender()
+  },
+  onReset: () => {
+    filterAndRender()
+  }
+})
+
+function onSearch() {
+  search.handleSearch()
+}
+
+function onSearchReset() {
+  search.handleReset()
+}
+
+// ==================== 操作列事件 ====================
+function onActionClick({ action, row }) {
+  if (action === 'edit') editCategory(row)
+  else if (action === 'delete') onDeleteClick(row)
+}
+
+async function onDeleteClick(row) {
+  if (row.count > 0) {
+    ElMessage.warning(`该分类下还有 ${row.count} 篇文章，无法删除`)
+    return
+  }
+  await handleDelete(row, {
+    confirmMessage: `确定删除分类 "${row.name}"？`,
+    successMsg: '删除成功',
+    getId: (r) => r.id
+  })
+  // 同步本地缓存
+  categories.value = categories.value.filter((c) => c.id !== row.id)
+  filterAndRender()
+}
+
+// ==================== 加载数据 ====================
+async function loadCategories() {
+  loading.value = true
+  try {
+    const res = await getCategoryList()
+    const list = res && res.data ? res.data : res || []
+    categories.value = list.map((item) => ({
+      id: item.id,
+      name: item.name,
+      value: item.slug,
+      type: 'primary',
+      sort: item.sortOrder || 0,
+      count: item.articleCount || 0,
+      description: item.description || ''
+    }))
+    filterAndRender()
+  } catch (e) {
+    console.error('加载分类失败:', e)
+    ElMessage.error('加载分类失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+// ==================== 对话框 ====================
+const dialogVisible = ref(false)
+const isEdit = ref(false)
+const submitting = ref(false)
+const formRef = ref(null)
 
 const form = ref({
   id: null,
@@ -198,7 +422,7 @@ const form = ref({
   type: 'primary',
   sort: 0,
   description: ''
-});
+})
 
 const rules = {
   name: [
@@ -210,62 +434,10 @@ const rules = {
     { pattern: /^[a-z]+$/, message: '只能使用小写英文字母', trigger: 'blur' }
   ],
   type: [{ required: true, message: '请选择标签颜色', trigger: 'change' }]
-};
+}
 
-const tagTypes = [
-  { label: '主要 (蓝色)', value: 'primary' },
-  { label: '成功 (绿色)', value: 'success' },
-  { label: '信息 (灰色)', value: 'info' },
-  { label: '警告 (橙色)', value: 'warning' },
-  { label: '危险 (红色)', value: 'danger' }
-];
-
-const categories = ref([]);
-
-const totalCount = computed(() => {
-  return categories.value.reduce((sum, cat) => sum + cat.count, 0);
-});
-
-const filteredCategories = computed(() => {
-  const search = quickSearch.value.toLowerCase();
-  return categories.value
-    .filter(c => !search || c.name.toLowerCase().includes(search) || c.value.toLowerCase().includes(search))
-    .sort((a, b) => a.sort - b.sort);
-});
-
-const sortedCategories = computed(() => {
-  return [...categories.value].sort((a, b) => a.sort - b.sort);
-});
-
-const getPercentage = (count) => {
-  if (totalCount.value === 0) return 0;
-  return Math.round((count / totalCount.value) * 100);
-};
-
-const getProgressColor = (type) => {
-  const colors = {
-    primary: '#409eff',
-    success: '#67c23a',
-    info: '#909399',
-    warning: '#e6a23c',
-    danger: '#f56c6c'
-  };
-  return colors[type] || '#409eff';
-};
-
-const getSuggestUse = (type) => {
-  const map = {
-    primary: '核心技术、主要分类',
-    success: '生活方式、已完成',
-    info: '辅助说明、默认通用',
-    warning: '后端架构、待定事项',
-    danger: '紧急预警、高优修复'
-  };
-  return map[type] || '';
-};
-
-const openAddDialog = () => {
-  isEdit.value = false;
+function openAddDialog() {
+  isEdit.value = false
   form.value = {
     id: null,
     name: '',
@@ -273,46 +445,21 @@ const openAddDialog = () => {
     type: 'primary',
     sort: 0,
     description: ''
-  };
-  dialogVisible.value = true;
-};
-
-const editCategory = (row) => {
-  isEdit.value = true;
-  form.value = { ...row };
-  dialogVisible.value = true;
-};
-
-const deleteCategory = (row) => {
-  if (row.count > 0) {
-    ElMessage.warning(`该分类下还有 ${row.count} 篇文章，无法删除`);
-    return;
   }
+  dialogVisible.value = true
+}
 
-  ElMessageBox.confirm(`确定删除分类 "${row.name}"？`, '警告', {
-    type: 'warning',
-    confirmButtonText: '确定',
-    cancelButtonText: '取消'
-  })
-    .then(async () => {
-      try {
-        await deleteCategoryApi(row.id);
-        categories.value = categories.value.filter(c => c.id !== row.id);
-        ElMessage.success('删除成功');
-      } catch (error) {
-        console.error('删除失败:', error);
-        ElMessage.error('删除失败');
-      }
-    })
-    .catch(() => {});
-};
+function editCategory(row) {
+  isEdit.value = true
+  form.value = { ...row }
+  dialogVisible.value = true
+}
 
 const submitForm = async () => {
-  if (!formRef.value) return;
-
+  if (!formRef.value) return
   await formRef.value.validate(async (valid) => {
     if (valid) {
-      submitting.value = true;
+      submitting.value = true
       try {
         const data = {
           id: form.value.id,
@@ -321,56 +468,36 @@ const submitForm = async () => {
           description: form.value.description,
           sortOrder: form.value.sort,
           status: 1
-        };
+        }
 
         if (isEdit.value) {
-          await updateCategory(data);
-          ElMessage.success('编辑成功');
+          await updateCategory(data)
+          ElMessage.success('编辑成功')
         } else {
-          await createCategory(data);
-          ElMessage.success('新增成功');
+          await createCategory(data)
+          ElMessage.success('新增成功')
         }
-        
-        dialogVisible.value = false;
-        await loadCategories();
+
+        dialogVisible.value = false
+        await loadCategories()
       } catch (error) {
-        console.error('保存失败:', error);
-        ElMessage.error('保存失败');
+        console.error('保存失败:', error)
+        ElMessage.error('保存失败')
       } finally {
-        submitting.value = false;
+        submitting.value = false
       }
     }
-  });
-};
+  })
+}
 
 const handleDialogClose = () => {
-  formRef.value?.resetFields();
-  dialogVisible.value = false;
-};
-
-// 加载分类列表
-const loadCategories = async () => {
-  try {
-    const res = await getCategoryList();
-    if (res && res.data) {
-      categories.value = res.data.map(item => ({
-        id: item.id,
-        name: item.name,
-        value: item.slug,
-        type: 'primary',
-        sort: item.sortOrder || 0,
-        count: item.articleCount || 0,
-        description: item.description || ''
-      }));
-    }
-  } catch (error) {
-    console.error('加载分类失败:', error);
-  }
-};
+  formRef.value?.resetFields()
+  dialogVisible.value = false
+}
 
 onMounted(() => {
-  loadCategories();
-});
+  loadCategories()
+})
 </script>
 
 <style scoped>

@@ -40,35 +40,43 @@
         <div class="card-header">
           <span>缓存列表</span>
           <div>
-            <el-button type="warning" @click="handleRefreshCache">刷新缓存</el-button>
-            <el-button type="danger" @click="handleClearAllCache">清空所有缓存</el-button>
+            <el-button v-permission="'cache:refresh'" type="warning" @click="handleRefreshCache">
+              刷新缓存
+            </el-button>
+            <el-button v-permission="'cache:clearAll'" type="danger" @click="handleClearAllCache">
+              清空所有缓存
+            </el-button>
           </div>
         </div>
       </template>
 
-      <el-table v-loading="loading" :data="tableData" border>
-        <el-table-column prop="cacheKey" label="缓存键" />
-        <el-table-column prop="cacheName" label="缓存名称" />
-        <el-table-column prop="size" label="大小" width="100" />
-        <el-table-column prop="hitCount" label="命中次数" width="100" />
-        <el-table-column prop="expireTime" label="过期时间" width="180" />
-        <el-table-column label="操作" width="120" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="danger" @click="handleClearCache(row)">清理</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <el-pagination
-        v-model:current-page="queryParams.pageNum"
-        v-model:page-size="queryParams.pageSize"
+      <ghost-table
+        :data="tableData"
+        :columns="columns"
+        :loading="loading"
         :total="total"
+        :page-num="queryParams.pageNum"
+        :page-size="queryParams.pageSize"
+        :row-key="'cacheKey'"
+        :border="true"
+        :pagination="true"
         :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next, jumper"
+        @page-change="loadData"
         @size-change="loadData"
-        @current-change="loadData"
-        class="mt-4"
-      />
+        @action-click="onActionClick"
+      >
+        <template #column-actions="{ row }">
+          <el-button
+            v-permission="'cache:clear'"
+            link
+            type="danger"
+            size="small"
+            @click="onActionClick({ action: 'clear', row })"
+          >
+            清理
+          </el-button>
+        </template>
+      </ghost-table>
     </el-card>
   </div>
 </template>
@@ -76,11 +84,24 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getCacheStats, getCacheList, clearCache, clearAllCache, refreshCache } from '@/api/system/cache'
+import {
+  getCacheStats,
+  getCacheList,
+  clearCache,
+  clearAllCache,
+  refreshCache
+} from '@/api/system/cache'
+import { useTable } from '@/composables/useTable'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
+const { loading, tableData, total, loadData } = useTable({
+  fetchApi: async (params) => {
+    const res = await getCacheList(params)
+    return { records: res.data.records || [], total: res.data.total || 0 }
+  },
+  defaultQueryParams: { pageNum: 1, pageSize: 20 }
+})
+
+const queryParams = reactive({ pageNum: 1, pageSize: 20 })
 
 const stats = reactive({
   cacheEnabled: false,
@@ -90,83 +111,68 @@ const stats = reactive({
   missRate: '0'
 })
 
-const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 20
-})
-
 const loadStats = async () => {
   try {
     const response = await getCacheStats()
     Object.assign(stats, response.data)
-  } catch (error) {
-    console.error('获取缓存统计失败:', error)
+  } catch (err) {
+    console.error('获取缓存统计失败:', err)
   }
 }
 
-const loadData = async () => {
-  try {
-    loading.value = true
-    const response = await getCacheList(queryParams)
-    tableData.value = response.data.records || []
-    total.value = response.data.total || 0
-  } catch (error) {
-    ElMessage.error('加载缓存列表失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handleClearCache = (row) => {
-  ElMessageBox.confirm(`确定要清理缓存 "${row.cacheKey}" 吗？`, '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(async () => {
+async function onActionClick({ action, row }) {
+  if (action === 'clear') {
     try {
+      await ElMessageBox.confirm(`确定要清理缓存 "${row.cacheKey}" 吗？`, '提示', { type: 'warning' })
       await clearCache(row.cacheKey)
       ElMessage.success('缓存清理成功')
       loadData()
       loadStats()
-    } catch (error) {
-      ElMessage.error('缓存清理失败')
+    } catch (err) {
+      if (err !== 'cancel') ElMessage.error('缓存清理失败')
     }
-  }).catch(() => {})
+  }
 }
 
-const handleClearAllCache = () => {
-  ElMessageBox.confirm('确定要清空所有缓存吗？这可能导致系统性能暂时下降！', '警告', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(async () => {
-    try {
-      loading.value = true
-      await clearAllCache()
-      ElMessage.success('所有缓存已清空')
-      loadData()
-      loadStats()
-    } catch (error) {
-      ElMessage.error('清空缓存失败')
-    } finally {
-      loading.value = false
-    }
-  }).catch(() => {})
-}
-
-const handleRefreshCache = async () => {
+async function handleClearAllCache() {
   try {
-    loading.value = true
+    await ElMessageBox.confirm('确定要清空所有缓存吗？这可能导致系统性能暂时下降！', '警告', { type: 'warning' })
+    await clearAllCache()
+    ElMessage.success('所有缓存已清空')
+    loadData()
+    loadStats()
+  } catch (err) {
+    if (err !== 'cancel') ElMessage.error('清空缓存失败')
+  }
+}
+
+async function handleRefreshCache() {
+  try {
     await refreshCache()
     ElMessage.success('缓存刷新成功')
     loadData()
     loadStats()
-  } catch (error) {
+  } catch (err) {
     ElMessage.error('刷新缓存失败')
-  } finally {
-    loading.value = false
   }
 }
+
+const columns = [
+  { prop: 'cacheKey', label: '缓存键', minWidth: 200 },
+  { prop: 'cacheName', label: '缓存名称', minWidth: 200 },
+  { prop: 'size', label: '大小', width: 100 },
+  { prop: 'hitCount', label: '命中次数', width: 100 },
+  { prop: 'expireTime', label: '过期时间', width: 180 },
+  {
+    label: '操作',
+    width: 120,
+    fixed: 'right',
+    type: 'actions',
+    actions: [
+      { key: 'clear', text: '清理', type: 'danger', permission: 'cache:clear' }
+    ]
+  }
+]
 
 onMounted(() => {
   loadStats()
@@ -178,19 +184,12 @@ onMounted(() => {
 .cache-management {
   padding: 20px;
 }
-
 .mb-4 {
   margin-bottom: 20px;
 }
-
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-
-.mt-4 {
-  margin-top: 16px;
-  justify-content: flex-end;
 }
 </style>

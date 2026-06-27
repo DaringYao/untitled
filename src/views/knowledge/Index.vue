@@ -7,12 +7,39 @@
           <h1 class="header-title">知识社区</h1>
         </div>
         <div class="header-center">
-          <!-- 顶部导航菜单 -->
-          <el-menu mode="horizontal" :default-active="active" class="nav-menu" @select="handleMenuSelect">
-            <el-menu-item index="recommend">推荐</el-menu-item>
-            <el-menu-item index="follow">关注</el-menu-item>
-            <el-menu-item index="circle">圈子</el-menu-item>
-          </el-menu>
+          <!-- 顶部导航菜单 - Uiverse radio 风格 -->
+          <div class="radio-input">
+            <label>
+              <input
+                type="radio"
+                name="nav-tabs"
+                value="recommend"
+                v-model="active"
+                @change="handleMenuSelect"
+              />
+              <span>推荐</span>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="nav-tabs"
+                value="follow"
+                v-model="active"
+                @change="handleMenuSelect"
+              />
+              <span>关注</span>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="nav-tabs"
+                value="circle"
+                v-model="active"
+                @change="handleMenuSelect"
+              />
+              <span>圈子</span>
+            </label>
+          </div>
         </div>
         <div class="header-right">
           <el-button type="primary" :icon="Edit" @click="createArticle">写文章</el-button>
@@ -496,8 +523,8 @@ const toggleContent = (index) => {
 };
 
 // 菜单选择
-const handleMenuSelect = async (key) => {
-  active.value = key;
+const handleMenuSelect = async () => {
+  // v-model 已同步 active，此处只需重新加载数据
   currentPage.value = 1;
   await loadArticles();
 };
@@ -505,8 +532,7 @@ const handleMenuSelect = async (key) => {
 // 跳转到推荐模式
 const goToRecommend = async () => {
   active.value = 'recommend';
-  currentPage.value = 1;
-  await loadArticles();
+  await handleMenuSelect();
 };
 
 // 搜索
@@ -560,7 +586,8 @@ const shareArticle = async (item) => {
 const joinCircle = async (circle) => {
   try {
     const res = await joinCircleApi(circle.id);
-    if (res && res.data) {
+    // request 拦截器已解包：res 即为真正的返回数据
+    if (res) {
       circle.isJoined = true;
       ElMessage.success(`已加入圈子: ${circle.name}`);
       // 重新加载圈子列表
@@ -582,9 +609,10 @@ const toggleFollowAuthor = async (index) => {
   const item = feeds.value[index];
   try {
     const res = await toggleFollowUserApi(item.authorId);
-    if (res && res.data) {
-      item.isFollowing = res.data.isFollowing;
-      userStats.value.following = res.data.followingCount || userStats.value.following;
+    // request 拦截器已解包：res 即为 { isFollowing, followingCount }
+    if (res) {
+      item.isFollowing = res.isFollowing;
+      userStats.value.following = res.followingCount || userStats.value.following;
       
       if (item.isFollowing) {
         followingAuthors.value.add(item.authorId);
@@ -606,9 +634,10 @@ const toggleFollowAuthor = async (index) => {
 const toggleFollowUserLocal = async (user) => {
   try {
     const res = await toggleFollowUserApi(user.id);
-    if (res && res.data) {
-      user.isFollowing = res.data.isFollowing;
-      userStats.value.following = res.data.followingCount || userStats.value.following;
+    // request 拦截器已解包：res 即为 { isFollowing, followingCount }
+    if (res) {
+      user.isFollowing = res.isFollowing;
+      userStats.value.following = res.followingCount || userStats.value.following;
       
       if (user.isFollowing) {
         ElMessage.success(`已关注: ${user.name}`);
@@ -627,10 +656,11 @@ const toggleFollowUserLocal = async (user) => {
 const unfollowUser = async (user) => {
   try {
     const res = await toggleFollowUserApi(user.id);
-    if (res && res.data && !res.data.isFollowing) {
+    // request 拦截器已解包：res 本身即为对象 { isFollowing, followingCount }
+    if (res && !res.isFollowing) {
       // 从关注列表中移除
       followingAuthors.value.delete(user.id);
-      userStats.value.following = res.data.followingCount || userStats.value.following - 1;
+      userStats.value.following = res.followingCount || userStats.value.following - 1;
       
       // 更新文章列表中的关注状态
       feeds.value.forEach(item => {
@@ -675,11 +705,11 @@ const toggleLike = async (index) => {
   const item = feeds.value[index];
   try {
     const res = await toggleLikeArticle(item.id);
-    if (res && res.data !== undefined) {
-      // 后端返回 true 表示点赞成功，false 表示取消点赞
-      item.isLiked = res.data;
-      item.likes += res.data ? 1 : -1;
-      ElMessage.success(res.data ? '点赞成功' : '已取消点赞');
+    // request 拦截器已解包：res 本身即为布尔值（true=点赞，false=取消点赞）
+    if (typeof res === 'boolean') {
+      item.isLiked = res;
+      item.likes += res ? 1 : -1;
+      ElMessage.success(res ? '点赞成功' : '已取消点赞');
     }
   } catch (error) {
     console.error('点赞失败:', error);
@@ -692,9 +722,10 @@ const toggleCollect = async (index) => {
   const item = feeds.value[index];
   try {
     const res = await toggleCollectArticle(item.id);
-    if (res && res.data !== undefined) {
-      item.isCollected = res.data;
-      ElMessage.success(res.data ? '收藏成功' : '已取消收藏');
+    // request 拦截器已解包：res 本身即为布尔值
+    if (typeof res === 'boolean') {
+      item.isCollected = res;
+      ElMessage.success(res ? '收藏成功' : '已取消收藏');
     }
   } catch (error) {
     console.error('收藏失败:', error);
@@ -717,8 +748,9 @@ const recommends = ref([]);
 const loadCircles = async () => {
   try {
     const res = await getHotCircles(6);
-    if (res && res.data) {
-      circles.value = res.data.map(circle => ({
+    // request 拦截器已解包：res 本身即为数组
+    if (Array.isArray(res)) {
+      circles.value = res.map(circle => ({
         id: circle.id,
         name: circle.name,
         desc: circle.description,
@@ -737,9 +769,10 @@ const loadFollowStats = async () => {
   if (!currentUser.value.id) return;
   try {
     const res = await getFollowStats(currentUser.value.id);
-    if (res && res.data) {
-      userStats.value.following = res.data.followingCount || 0;
-      userStats.value.followers = res.data.followerCount || 0;
+    // request 拦截器已解包：res 即为 { followingCount, followerCount }
+    if (res) {
+      userStats.value.following = res.followingCount || 0;
+      userStats.value.followers = res.followerCount || 0;
     }
   } catch (error) {
     console.error('加载关注统计失败:', error);
@@ -750,8 +783,9 @@ const loadFollowStats = async () => {
 const loadFollowingIds = async () => {
   try {
     const res = await getMyFollowingIds();
-    if (res && res.data) {
-      followingAuthors.value = new Set(res.data);
+    // request 拦截器已解包：res 本身即为 number[] 关注用户ID数组
+    if (Array.isArray(res)) {
+      followingAuthors.value = new Set(res);
     }
   } catch (error) {
     console.error('加载关注列表失败:', error);
@@ -854,8 +888,9 @@ const openCommentDialog = async (index) => {
   // 加载评论列表
   try {
     const res = await getArticleComments(article.id);
-    if (res && res.data) {
-      currentComments.value = res.data.map(comment => ({
+    // request 拦截器已解包：res 本身即为数组
+    if (Array.isArray(res)) {
+      currentComments.value = res.map(comment => ({
         author: comment.userName || '匿名用户',
         content: comment.content,
         time: formatTime(comment.createdTime),
@@ -896,7 +931,7 @@ const submitComment = async () => {
       content: newComment.value.trim()
     });
     
-    if (res && res.data) {
+    if (res) {
       // 添加新评论到列表
       const comment = {
         author: '我',
@@ -952,8 +987,9 @@ const loadArticles = async () => {
     }
     
     const res = await getArticlePage(params);
-    if (res && res.data && res.data.records) {
-      feeds.value = res.data.records.map(item => {
+    // request 拦截器已解包：res 本身即为分页对象 { records, total, ... }
+    if (res && Array.isArray(res.records)) {
+      feeds.value = res.records.map(item => {
         // 检查是否已关注该作者
         const isFollowing = followingAuthors.value.has(item.authorId);
         // 检查是否是作者本人（当前用户）
@@ -982,7 +1018,7 @@ const loadArticles = async () => {
           commentList: []
         };
       });
-      total.value = res.data.total || 0;
+      total.value = res.total || 0;
     }
   } catch (error) {
     console.error('加载文章失败:', error);
@@ -996,8 +1032,9 @@ const loadArticles = async () => {
 const loadCategories = async () => {
   try {
     const res = await getCategoryList();
-    if (res && res.data) {
-      const categories = res.data.map(item => ({
+    // request 拦截器已解包：res 本身即为数组
+    if (Array.isArray(res)) {
+      const categories = res.map(item => ({
         label: item.name,
         value: item.id.toString()
       }));
@@ -1057,8 +1094,9 @@ const loadMoreArticles = async () => {
     }
     
     const res = await getArticlePage(params);
-    if (res && res.data && res.data.records) {
-      const newArticles = res.data.records.map(item => {
+    // request 拦截器已解包：res 本身即为分页对象 { records, total, ... }
+    if (res && Array.isArray(res.records)) {
+      const newArticles = res.records.map(item => {
         const isFollowing = followingAuthors.value.has(item.authorId);
         const currentUserId = localStorage.getItem('userId');
         const isAuthor = currentUserId && item.authorId?.toString() === currentUserId;
@@ -1098,10 +1136,11 @@ const loadMoreArticles = async () => {
 const loadHotTags = async () => {
   try {
     const res = await getHotArticles(10);
-    if (res && res.data) {
+    // request 拦截器已解包：res 本身即为数组
+    if (Array.isArray(res)) {
       // 从热门文章提取标签
       const tagSet = new Set();
-      res.data.forEach(article => {
+      res.forEach(article => {
         if (article.tagNames) {
           article.tagNames.forEach(tag => tagSet.add(tag));
         }
@@ -1112,7 +1151,7 @@ const loadHotTags = async () => {
       
       // 从热门文章提取推荐作者
       const authorMap = new Map();
-      res.data.forEach(article => {
+      res.forEach(article => {
         if (article.authorId && !authorMap.has(article.authorId)) {
           authorMap.set(article.authorId, {
             id: article.authorId,
@@ -1215,30 +1254,106 @@ onMounted(() => {
   justify-content: center;
 }
 
-.nav-menu {
-  border: none;
-  background: transparent;
+/* ============================================
+   顶部导航 - Uiverse radio 风格
+   ============================================ */
+.radio-input {
+  position: relative;
+  display: inline-flex;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.08);
+  background: linear-gradient(to bottom, #ffffff, #e5e7eb);
 }
 
-.nav-menu :deep(.el-menu-item) {
-  font-size: 15px;
-  font-weight: 500;
-  color: #718096;
-  margin: 0 4px;
-  padding: 0 20px;
-  border-radius: 6px;
-  transition: all 0.25s ease;
+.radio-input input {
+  opacity: 0;
+  position: absolute;
+  width: 0;
+  height: 0;
 }
 
-.nav-menu :deep(.el-menu-item:hover) {
-  color: #2d3748;
-  background: #f7fafc;
-}
-
-.nav-menu :deep(.el-menu-item.is-active) {
-  color: #2d3748;
-  background: #edf2f7;
+.radio-input label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 26px;
+  cursor: pointer;
+  background: linear-gradient(to bottom, #ffffff, #e5e7eb);
+  transition: 0.3s;
   font-weight: 600;
+  font-size: 14px;
+  color: #1a1a1a;
+  user-select: none;
+  min-width: 88px;
+  text-align: center;
+}
+
+/* 首项 - 蓝 */
+.radio-input label:first-child:has(input:checked) {
+  box-shadow:
+    0 0 5px rgb(26, 123, 208) inset,
+    0 5px 15px rgba(0, 47, 255, 0.4),
+    0 0 15px rgba(1, 14, 89, 0.4) inset;
+  background: linear-gradient(150deg, #ffffff, #a3c4f3);
+  color: #1a7bd0;
+}
+
+.radio-input label:first-child:hover {
+  box-shadow:
+    0 0 8px rgba(26, 123, 208, 0.8) inset,
+    0 6px 18px rgba(0, 47, 255, 0.5),
+    0 0 20px rgba(1, 14, 89, 0.5) inset;
+}
+
+/* 末项 - 紫 */
+.radio-input label:last-child:has(input:checked) {
+  box-shadow:
+    0 0 5px #9b59b6 inset,
+    0 5px 15px rgba(155, 89, 182, 0.4),
+    0 0 15px rgba(105, 39, 105, 0.4) inset;
+  background: linear-gradient(150deg, #f4ecf7, #d291bc);
+  color: #8e44ad;
+}
+
+.radio-input label:last-child:hover {
+  box-shadow:
+    0 0 8px rgba(155, 89, 182, 0.8) inset,
+    0 6px 18px rgba(142, 68, 173, 0.5),
+    0 0 20px rgba(105, 39, 105, 0.5) inset;
+}
+
+/* 中间项 - 绿（默认规则） */
+.radio-input label:has(input:checked) {
+  box-shadow:
+    0 0 5px #2ecc71 inset,
+    0 5px 15px rgba(46, 204, 113, 0.4),
+    0 0 15px rgba(22, 128, 76, 0.4) inset;
+  background: linear-gradient(150deg, #eafaf1, #7bdc8d);
+  color: #1a934c;
+}
+
+.radio-input label:hover {
+  box-shadow:
+    0 0 8px rgba(46, 204, 113, 0.8) inset,
+    0 6px 18px rgba(39, 174, 96, 0.5),
+    0 0 20px rgba(22, 128, 76, 0.5) inset;
+}
+
+/* 圆角 */
+.radio-input label:first-child {
+  border-radius: 20px 0 0 20px;
+}
+
+.radio-input label:nth-child(3) {
+  border-radius: 0 20px 20px 0;
+}
+
+/* 中间项分隔线 */
+.radio-input label:not(:first-child):not(:last-child) {
+  border-left: 1px solid rgba(0, 0, 0, 0.05);
+  border-right: 1px solid rgba(0, 0, 0, 0.05);
 }
 
 .header-right :deep(.el-button--primary) {
@@ -1359,24 +1474,132 @@ onMounted(() => {
 }
 
 /* ============================================
-   文章卡片 - 简洁设计
+   文章卡片 - Uiverse 风格（hover 时圆形覆盖）
    ============================================ */
 .feed-card {
-  margin-bottom: 16px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1px solid #e8eaed;
+  display: block;
+  position: relative;
+  margin: 12px 0;
+  padding: 0;
+  background: linear-gradient(to bottom, #c3e6ec, #a7d1d9);
+  border-radius: 10px;
+  border: none;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  transition: all 0.25s ease;
-}
-
-.feed-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  border-color: #e2e8f0;
+  overflow: hidden;
+  z-index: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  transition: box-shadow 0.35s ease-out, transform 0.35s ease-out;
 }
 
 .feed-card :deep(.el-card__body) {
-  padding: 20px;
+  padding: 2em 1.6em;
+  position: relative;
+  z-index: 1;
+}
+
+/* hover 时从右上角扩散的深蓝圆形 */
+.feed-card::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  top: -16px;
+  right: -16px;
+  background: linear-gradient(135deg, #364a60, #384c6c);
+  width: 32px;
+  height: 32px;
+  border-radius: 32px;
+  transform: scale(1);
+  transform-origin: 50% 50%;
+  transition: transform 0.35s ease-out;
+  pointer-events: none;
+}
+
+.feed-card:hover::before {
+  transform: scale(28);
+}
+
+.feed-card:hover {
+  box-shadow: 0 8px 24px rgba(54, 74, 96, 0.28);
+  transform: translateY(-2px);
+}
+
+/* hover 时文字反白（Uiverse 关键点） */
+.feed-card:hover .article-title,
+.feed-card:hover .author-name,
+.feed-card:hover .username {
+  color: #ffffff;
+  transition: color 0.5s ease-out;
+}
+
+.feed-card:hover .summary-text,
+.feed-card:hover .post-time,
+.feed-card:hover .user-desc {
+  color: rgba(255, 255, 255, 0.8);
+  transition: color 0.5s ease-out;
+}
+
+.feed-card:hover .article-tag {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.9);
+  transition: all 0.5s ease-out;
+}
+
+.feed-card:hover .action-btn {
+  color: rgba(255, 255, 255, 0.85);
+  background: transparent;
+  transition: all 0.5s ease-out;
+}
+
+.feed-card:hover .action-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.feed-card:hover .action-btn.is-active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.feed-card:hover .like-btn.is-active {
+  color: #ffd6d6;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.feed-card:hover .action-bar {
+  border-top-color: rgba(255, 255, 255, 0.25);
+  transition: border-color 0.5s ease-out;
+}
+
+.feed-card:hover .follow-btn.el-button--primary {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #384c6c;
+}
+
+.feed-card:hover .follow-btn.is-plain {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #ffffff;
+}
+
+.feed-card:hover :deep(.el-tag--danger) {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+.feed-card:hover .expand-btn {
+  color: rgba(255, 255, 255, 0.85);
+  transition: color 0.5s ease-out;
+}
+
+.feed-card:hover .expand-btn:hover {
+  color: #ffffff;
+}
+
+.feed-card:hover .summary-text {
+  color: rgba(255, 255, 255, 0.8);
+  transition: color 0.5s ease-out;
 }
 
 .feed-header {

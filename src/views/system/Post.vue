@@ -1,77 +1,60 @@
 <template>
   <div class="app-container">
-    <!-- 搜索区域 -->
-    <el-card class="search-card">
-      <el-form :model="queryParams" inline>
-        <el-form-item label="关键词">
-          <el-input
-            v-model="queryParams.keyword"
-            placeholder="岗位名称/编码/描述"
-            clearable
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleSearch">
-            <el-icon><Search /></el-icon> 查询
-          </el-button>
-          <el-button @click="handleReset">
-            <el-icon><Refresh /></el-icon> 重置
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
-    <!-- 数据表格 -->
-    <el-card class="table-card">
+    <el-card>
       <template #header>
         <div class="card-header">
           <span>岗位列表</span>
-          <el-button type="primary" @click="handleAdd">
-            <el-icon><Plus /></el-icon> 新增岗位
+          <el-button
+            v-permission="'post:add'"
+            type="primary"
+            :icon="Plus"
+            @click="handleAdd"
+          >
+            新增岗位
           </el-button>
         </div>
       </template>
 
-      <el-table
-        v-loading="loading"
-        :data="tableData"
-        border
-        stripe
-      >
-        <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="name" label="岗位名称" min-width="150" />
-        <el-table-column prop="code" label="岗位编码" width="150" />
-        <el-table-column prop="description" label="岗位描述" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="isActive" label="状态" width="100" align="center">
-          <template #default="scope">
-            <el-tag v-if="scope.row.isActive" type="success">启用</el-tag>
-            <el-tag v-else type="danger">禁用</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" width="180">
-          <template #default="scope">
-            {{ formatDate(scope.row.createdAt) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="200" align="center" fixed="right">
-          <template #default="scope">
-            <el-button link type="primary" @click="handleEdit(scope.row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(scope.row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <!-- 分页 -->
-      <el-pagination
-        v-model:current-page="queryParams.pageNum"
-        v-model:page-size="queryParams.pageSize"
-        :total="total"
-        :page-sizes="[10, 20, 50, 100]"
-        layout="total, sizes, prev, pager, next, jumper"
-        @size-change="loadData"
-        @current-change="loadData"
+      <!-- 检索栏（独立组件）与表格分离 -->
+      <ghost-table-search
+        v-model="searchParams"
+        :items="searchItems"
+        @search="onSearch"
+        @reset="onSearchReset"
       />
+
+      <ghost-table
+        :data="tableData"
+        :columns="columns"
+        :loading="loading"
+        :total="total"
+        :page-num="queryParams.pageNum"
+        :page-size="queryParams.pageSize"
+        :row-key="'id'"
+        @page-change="handlePageChange"
+        @size-change="handleSizeChange"
+      >
+        <template #column-actions="{ row }">
+          <el-button
+            v-permission="'post:edit'"
+            link
+            type="primary"
+            size="small"
+            @click="onActionClick({ action: 'edit', row })"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-permission="'post:delete'"
+            link
+            type="danger"
+            size="small"
+            @click="onActionClick({ action: 'delete', row })"
+          >
+            删除
+          </el-button>
+        </template>
+      </ghost-table>
     </el-card>
 
     <!-- 新增/编辑对话框 -->
@@ -110,7 +93,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit" :loading="submitLoading">
+        <el-button type="primary" :loading="submitLoading" @click="handleSubmit">
           确定
         </el-button>
       </template>
@@ -119,38 +102,144 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, Refresh } from '@element-plus/icons-vue'
-import { getPositionList, getPosition, addPosition, updatePosition, deletePosition } from '@/api/position'
+import { Plus } from '@element-plus/icons-vue'
+import {
+  getPositionList,
+  getPosition,
+  addPosition,
+  updatePosition,
+  deletePosition
+} from '@/api/position'
+import { useTable } from '@/composables/useTable'
+import { useTableSearch } from '@/composables/useTableSearch'
 
-// 查询参数
-const queryParams = ref({
-  pageNum: 1,
-  pageSize: 10,
-  keyword: ''
+// ==================== 检索栏（声明式） ====================
+const searchParams = reactive({ keyword: '' })
+
+const searchItems = [
+  {
+    key: 'keyword',
+    label: '关键词',
+    type: 'input',
+    placeholder: '岗位名称/编码/描述',
+    width: 240
+  }
+]
+
+// ==================== useTable 分页/加载 ====================
+const queryParams = reactive({ pageNum: 1, pageSize: 10 })
+
+const {
+  loading,
+  tableData,
+  total,
+  refresh
+} = useTable({
+  fetchApi: getPositionList,
+  deleteApi: deletePosition,
+  defaultQueryParams: { pageNum: 1, pageSize: 10 },
+  autoLoad: false
 })
 
-// 表格数据
-const tableData = ref([])
-const total = ref(0)
-const loading = ref(false)
+// ==================== useTableSearch 检索逻辑 ====================
+const search = useTableSearch({
+  searchParams,
+  items: searchItems,
+  defaults: { keyword: '' },
+  onSearch: async (payload) => {
+    queryParams.pageNum = 1
+    const res = await getPositionList({ ...payload, ...queryParams })
+    tableData.value = res.records || []
+    total.value = res.total || 0
+  },
+  onReset: async () => {
+    queryParams.pageNum = 1
+    queryParams.pageSize = 10
+    const res = await getPositionList({ pageNum: 1, pageSize: 10 })
+    tableData.value = res.records || []
+    total.value = res.total || 0
+  }
+})
 
-// 对话框
+// 触发首次加载
+search.handleSearch()
+
+// ==================== 列定义（声明式） ====================
+const columns = [
+  { prop: 'id', label: 'ID', width: 80 },
+  { prop: 'name', label: '岗位名称', minWidth: 150 },
+  { prop: 'code', label: '岗位编码', width: 150 },
+  { prop: 'description', label: '岗位描述', minWidth: 200, showOverflowTooltip: true },
+  {
+    prop: 'isActive',
+    label: '状态',
+    width: 100,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      true: { type: 'success', text: '启用' },
+      false: { type: 'danger', text: '禁用' }
+    }
+  },
+  {
+    prop: 'createdAt',
+    label: '创建时间',
+    width: 180,
+    type: 'datetime',
+    format: 'YYYY-MM-DD HH:mm:ss'
+  },
+  {
+    label: '操作',
+    width: 200,
+    align: 'center',
+    fixed: 'right',
+    type: 'actions',
+    actions: [
+      { key: 'edit', text: '编辑', permission: 'post:edit' },
+      { key: 'delete', text: '删除', permission: 'post:delete' }
+    ]
+  }
+]
+
+// ==================== 事件处理 ====================
+async function handlePageChange(page) {
+  queryParams.pageNum = page
+  const res = await getPositionList({ ...search.getCleanPayload(), ...queryParams })
+  tableData.value = res.records || []
+  total.value = res.total || 0
+}
+
+async function handleSizeChange(size) {
+  queryParams.pageSize = size
+  queryParams.pageNum = 1
+  const res = await getPositionList({ ...search.getCleanPayload(), ...queryParams })
+  tableData.value = res.records || []
+  total.value = res.total || 0
+}
+
+function onSearch() {/* useTableSearch 已触发 */}
+function onSearchReset() {/* useTableSearch 已触发 */}
+
+async function onActionClick({ action, row }) {
+  if (action === 'edit') handleEdit(row)
+  else if (action === 'delete') await handleDelete(row)
+}
+
+// ==================== 对话框 ====================
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const submitLoading = ref(false)
 const formRef = ref(null)
-
-// 表单数据
-const formData = ref({
+const formData = reactive({
+  id: null,
   name: '',
   code: '',
   description: '',
   isActive: true
 })
 
-// 表单验证规则
 const rules = {
   name: [
     { required: true, message: '请输入岗位名称', trigger: 'blur' },
@@ -162,149 +251,84 @@ const rules = {
   ]
 }
 
-// 加载数据
-const loadData = async () => {
-  loading.value = true
-  try {
-    const res = await getPositionList(queryParams.value)
-    tableData.value = res.records || []
-    total.value = res.total || 0
-  } catch (error) {
-    ElMessage.error('加载数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-// 搜索
-const handleSearch = () => {
-  queryParams.value.pageNum = 1
-  loadData()
-}
-
-// 重置
-const handleReset = () => {
-  queryParams.value.keyword = ''
-  queryParams.value.pageNum = 1
-  loadData()
-}
-
-// 新增
-const handleAdd = () => {
+function handleAdd() {
   dialogTitle.value = '新增岗位'
+  Object.assign(formData, { id: null, name: '', code: '', description: '', isActive: true })
   dialogVisible.value = true
 }
 
-// 编辑
-const handleEdit = async (row) => {
+async function handleEdit(row) {
   dialogTitle.value = '编辑岗位'
   try {
     const res = await getPosition(row.id)
-    formData.value = {
+    Object.assign(formData, {
+      id: row.id,
       name: res.name,
       code: res.code,
       description: res.description,
       isActive: res.isActive
-    }
-    formData.value.id = row.id
+    })
     dialogVisible.value = true
-  } catch (error) {
+  } catch (err) {
     ElMessage.error('获取岗位信息失败')
   }
 }
 
-// 删除
-const handleDelete = async (row) => {
-  try {
-    await ElMessageBox.confirm(`确定删除岗位"${row.name}"吗？`, '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    
-    await deletePosition(row.id)
-    ElMessage.success('删除成功')
-    loadData()
-  } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error('删除失败')
-    }
-  }
-}
-
-// 提交表单
-const handleSubmit = async () => {
+async function handleSubmit() {
   if (!formRef.value) return
-  
   await formRef.value.validate(async (valid) => {
-    if (valid) {
-      submitLoading.value = true
-      try {
-        if (formData.value.id) {
-          await updatePosition(formData.value.id, formData.value)
-          ElMessage.success('修改成功')
-        } else {
-          await addPosition(formData.value)
-          ElMessage.success('新增成功')
-        }
-        dialogVisible.value = false
-        loadData()
-      } catch (error) {
-        ElMessage.error(formData.value.id ? '修改失败' : '新增失败')
-      } finally {
-        submitLoading.value = false
+    if (!valid) return
+    submitLoading.value = true
+    try {
+      if (formData.id) {
+        await updatePosition(formData.id, formData)
+        ElMessage.success('修改成功')
+      } else {
+        await addPosition(formData)
+        ElMessage.success('新增成功')
       }
+      dialogVisible.value = false
+      search.handleSearch()
+    } catch (err) {
+      ElMessage.error(formData.id ? '修改失败' : '新增失败')
+    } finally {
+      submitLoading.value = false
     }
   })
 }
 
-// 对话框关闭
-const handleDialogClose = () => {
-  formData.value = {
+function handleDialogClose() {
+  Object.assign(formData, {
+    id: null,
     name: '',
     code: '',
     description: '',
     isActive: true
-  }
+  })
   formRef.value?.resetFields()
 }
 
-// 格式化日期
-const formatDate = (dateStr) => {
-  if (!dateStr) return '-'
-  const date = new Date(dateStr)
-  return date.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+async function handleDelete(row) {
+  try {
+    await ElMessageBox.confirm(`确定删除岗位 "${row.name}" 吗？`, '提示', { type: 'warning' })
+    await deletePosition(row.id)
+    ElMessage.success('删除成功')
+    search.handleSearch()
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error('删除失败')
+    }
+  }
 }
-
-// 初始化
-onMounted(() => {
-  loadData()
-})
 </script>
 
 <style scoped>
-.search-card {
-  margin-bottom: 20px;
+.app-container {
+  padding: 20px;
 }
-
-.table-card {
-  margin-bottom: 20px;
-}
-
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-
-.el-pagination {
-  margin-top: 20px;
-  justify-content: flex-end;
 }
 </style>

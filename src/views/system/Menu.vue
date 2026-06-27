@@ -4,62 +4,65 @@
       <template #header>
         <div class="card-header">
           <span>菜单管理</span>
-          <el-button type="primary" @click="handleAdd">
-            <el-icon><Plus /></el-icon>
+          <el-button
+            v-permission="'menu:add'"
+            type="primary"
+            :icon="Plus"
+            @click="handleAdd"
+          >
             新增菜单
           </el-button>
         </div>
       </template>
 
-      <!-- 菜单表格 -->
-      <el-table
+      <!-- 树形表格：GhostTable 支持 tree-props / default-expand-all -->
+      <ghost-table
         :data="tableData"
-        border
-        row-key="id"
+        :columns="columns"
+        :loading="loading"
+        :row-key="'id'"
         :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-        v-loading="loading"
-        default-expand-all
+        :default-expand-all="true"
+        :pagination="false"
+        :border="true"
+        @action-click="onActionClick"
       >
-        <el-table-column prop="name" label="菜单名称" min-width="200" />
-        <el-table-column prop="icon" label="图标" width="80" align="center">
-          <template #default="scope">
-            <el-icon v-if="scope.row.icon">
-              <component :is="scope.row.icon" />
-            </el-icon>
-          </template>
-        </el-table-column>
-        <el-table-column prop="sort" label="排序" width="80" align="center" />
-        <el-table-column prop="menuType" label="类型" width="100" align="center">
-          <template #default="scope">
-            <el-tag v-if="scope.row.menuType === 'M'" type="warning">目录</el-tag>
-            <el-tag v-else-if="scope.row.menuType === 'C'" type="success">菜单</el-tag>
-            <el-tag v-else-if="scope.row.menuType === 'A'" type="info">按钮</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="path" label="路由路径" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="code" label="权限标识" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="status" label="状态" width="80" align="center">
-          <template #default="scope">
-            <el-tag :type="scope.row.status === 1 ? 'success' : 'danger'">
-              {{ scope.row.status === 1 ? '启用' : '禁用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="visible" label="可见" width="80" align="center">
-          <template #default="scope">
-            <el-tag :type="scope.row.visible ? 'success' : 'info'">
-              {{ scope.row.visible ? '是' : '否' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
-          <template #default="scope">
-            <el-button link type="primary" @click="handleEdit(scope.row)">编辑</el-button>
-            <el-button link type="success" @click="handleAddChild(scope.row)">添加子菜单</el-button>
-            <el-button link type="danger" @click="handleDelete(scope.row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+        <template #column-icon="{ row }">
+          <el-icon v-if="row.icon">
+            <component :is="row.icon" />
+          </el-icon>
+        </template>
+
+        <template #column-actions="{ row }">
+          <el-button
+            v-permission="'menu:edit'"
+            link
+            type="primary"
+            size="small"
+            @click="onActionClick({ action: 'edit', row })"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-permission="'menu:add'"
+            link
+            type="success"
+            size="small"
+            @click="onActionClick({ action: 'addChild', row })"
+          >
+            添加子菜单
+          </el-button>
+          <el-button
+            v-permission="'menu:delete'"
+            link
+            type="danger"
+            size="small"
+            @click="onActionClick({ action: 'delete', row })"
+          >
+            删除
+          </el-button>
+        </template>
+      </ghost-table>
     </el-card>
 
     <!-- 新增/编辑对话框 -->
@@ -99,13 +102,13 @@
         <el-form-item label="权限标识" prop="code">
           <el-input v-model="formData.code" placeholder="例如：system:user:view" />
         </el-form-item>
-        <el-form-item label="路由路径" prop="path" v-if="formData.menuType !== 'A'">
+        <el-form-item v-if="formData.menuType !== 'A'" label="路由路径" prop="path">
           <el-input v-model="formData.path" placeholder="请输入路由路径" />
         </el-form-item>
-        <el-form-item label="组件路径" prop="component" v-if="formData.menuType === 'C'">
+        <el-form-item v-if="formData.menuType === 'C'" label="组件路径" prop="component">
           <el-input v-model="formData.component" placeholder="例如：system/User" />
         </el-form-item>
-        <el-form-item label="菜单图标" prop="icon" v-if="formData.menuType !== 'A'">
+        <el-form-item v-if="formData.menuType !== 'A'" label="菜单图标" prop="icon">
           <el-input v-model="formData.icon" placeholder="请输入图标名称" />
         </el-form-item>
         <el-form-item label="排序" prop="sort">
@@ -117,7 +120,7 @@
             <el-radio :value="0">禁用</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="可见" prop="visible" v-if="formData.menuType !== 'A'">
+        <el-form-item v-if="formData.menuType !== 'A'" label="可见" prop="visible">
           <el-switch v-model="formData.visible" />
         </el-form-item>
       </el-form>
@@ -140,14 +143,111 @@ import {
   deleteMenu
 } from '@/api/menu'
 
+// 树形表格：直接管理 state，无分页
 const loading = ref(false)
 const tableData = ref([])
 const menuTreeOptions = ref([])
+
+// 列定义（声明式）
+const columns = [
+  { prop: 'name', label: '菜单名称', minWidth: 200 },
+  { prop: 'icon', label: '图标', width: 80, align: 'center' },
+  { prop: 'sort', label: '排序', width: 80, align: 'center' },
+  {
+    prop: 'menuType',
+    label: '类型',
+    width: 100,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      M: { type: 'warning', text: '目录' },
+      C: { type: 'success', text: '菜单' },
+      A: { type: 'info', text: '按钮' }
+    }
+  },
+  { prop: 'path', label: '路由路径', minWidth: 150, showOverflowTooltip: true },
+  { prop: 'code', label: '权限标识', minWidth: 150, showOverflowTooltip: true },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 80,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      1: { type: 'success', text: '启用' },
+      0: { type: 'danger', text: '禁用' }
+    }
+  },
+  {
+    prop: 'visible',
+    label: '可见',
+    width: 80,
+    align: 'center',
+    type: 'tag',
+    tagMap: {
+      true: { type: 'success', text: '是' },
+      false: { type: 'info', text: '否' }
+    }
+  },
+  {
+    label: '操作',
+    width: 200,
+    fixed: 'right',
+    type: 'actions',
+    actions: [
+      { key: 'edit', text: '编辑', permission: 'menu:edit' },
+      { key: 'addChild', text: '添加子菜单', permission: 'menu:add' },
+      { key: 'delete', text: '删除', permission: 'menu:delete' }
+    ]
+  }
+]
+
+// 加载数据
+async function loadData() {
+  loading.value = true
+  try {
+    const res = await getMenuList()
+    const menus = res || []
+
+    // 构建树形结构
+    tableData.value = buildTree(menus)
+
+    // 构建树形选项（添加根节点）
+    menuTreeOptions.value = [{ id: 0, name: '顶级菜单', children: menus }]
+  } catch (err) {
+    ElMessage.error('加载数据失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function buildTree(menus) {
+  const map = {}
+  const tree = []
+  menus.forEach(menu => {
+    map[menu.id] = { ...menu, children: [] }
+  })
+  menus.forEach(menu => {
+    if (menu.parentId === null || menu.parentId === 0) {
+      tree.push(map[menu.id])
+    } else if (map[menu.parentId]) {
+      map[menu.parentId].children.push(map[menu.id])
+    }
+  })
+  return tree
+}
+
+// 事件处理
+async function onActionClick({ action, row }) {
+  if (action === 'edit') handleEdit(row)
+  else if (action === 'addChild') handleAddChild(row)
+  else if (action === 'delete') await handleDelete(row)
+}
+
+// ==================== 对话框 ====================
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formRef = ref(null)
-
-// 表单数据
 const formData = reactive({
   id: null,
   parentId: null,
@@ -162,86 +262,27 @@ const formData = reactive({
   visible: true
 })
 
-// 表单验证规则
 const formRules = {
-  name: [
-    { required: true, message: '请输入菜单名称', trigger: 'blur' }
-  ],
-  code: [
-    { required: true, message: '请输入权限标识', trigger: 'blur' }
-  ],
-  menuType: [
-    { required: true, message: '请选择菜单类型', trigger: 'change' }
-  ]
+  name: [{ required: true, message: '请输入菜单名称', trigger: 'blur' }],
+  code: [{ required: true, message: '请输入权限标识', trigger: 'blur' }],
+  menuType: [{ required: true, message: '请选择菜单类型', trigger: 'change' }]
 }
 
-// 加载数据
-const loadData = async () => {
-  loading.value = true
-  try {
-    const res = await getMenuList()
-    const menus = res || []
-    
-    // 构建树形结构
-    tableData.value = buildTree(menus)
-    
-    // 构建树形选项（添加根节点）
-    menuTreeOptions.value = [
-      { id: 0, name: '顶级菜单', children: menus }
-    ]
-  } catch (error) {
-    ElMessage.error('加载数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-// 构建树形结构
-const buildTree = (menus) => {
-  const map = {}
-  const tree = []
-  
-  // 创建映射
-  menus.forEach(menu => {
-    map[menu.id] = { ...menu, children: [] }
-  })
-  
-  // 构建树
-  menus.forEach(menu => {
-    if (menu.parentId === null || menu.parentId === 0) {
-      // 根节点
-      tree.push(map[menu.id])
-    } else if (map[menu.parentId]) {
-      // 子节点
-      map[menu.parentId].children.push(map[menu.id])
-    }
-  })
-  
-  return tree
-}
-
-// 新增
-const handleAdd = () => {
+function handleAdd() {
   dialogTitle.value = '新增菜单'
   formData.parentId = 0
   dialogVisible.value = true
 }
 
-// 添加子菜单
-const handleAddChild = (row) => {
+function handleAddChild(row) {
   dialogTitle.value = '新增子菜单'
   formData.parentId = row.id
-  // 根据父菜单类型设置默认类型
-  if (row.menuType === 'M') {
-    formData.menuType = 'C'
-  } else if (row.menuType === 'C') {
-    formData.menuType = 'A'
-  }
+  if (row.menuType === 'M') formData.menuType = 'C'
+  else if (row.menuType === 'C') formData.menuType = 'A'
   dialogVisible.value = true
 }
 
-// 编辑
-const handleEdit = (row) => {
+function handleEdit(row) {
   dialogTitle.value = '编辑菜单'
   Object.assign(formData, {
     id: row.id,
@@ -259,56 +300,44 @@ const handleEdit = (row) => {
   dialogVisible.value = true
 }
 
-// 删除
-const handleDelete = async (row) => {
+async function handleDelete(row) {
   try {
-    await ElMessageBox.confirm('确定要删除该菜单吗？', '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-
+    await ElMessageBox.confirm('确定要删除该菜单吗？', '提示', { type: 'warning' })
     await deleteMenu(row.id)
     ElMessage.success('删除成功')
     loadData()
-  } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error(error.message || '删除失败')
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error(err.message || '删除失败')
     }
   }
 }
 
-// 提交
-const handleSubmit = async () => {
+async function handleSubmit() {
   if (!formRef.value) return
-
   await formRef.value.validate(async (valid) => {
-    if (valid) {
-      try {
-        // 处理 parentId，如果是 0 则设为 null
-        const data = {
-          ...formData,
-          parentId: formData.parentId === 0 ? null : formData.parentId
-        }
-
-        if (formData.id) {
-          await updateMenu(formData.id, data)
-          ElMessage.success('更新成功')
-        } else {
-          await createMenu(data)
-          ElMessage.success('创建成功')
-        }
-        dialogVisible.value = false
-        loadData()
-      } catch (error) {
-        ElMessage.error(error.message || '操作失败')
+    if (!valid) return
+    try {
+      const data = {
+        ...formData,
+        parentId: formData.parentId === 0 ? null : formData.parentId
       }
+      if (formData.id) {
+        await updateMenu(formData.id, data)
+        ElMessage.success('更新成功')
+      } else {
+        await createMenu(data)
+        ElMessage.success('创建成功')
+      }
+      dialogVisible.value = false
+      loadData()
+    } catch (err) {
+      ElMessage.error(err.message || '操作失败')
     }
   })
 }
 
-// 关闭对话框
-const handleDialogClose = () => {
+function handleDialogClose() {
   Object.assign(formData, {
     id: null,
     parentId: null,
@@ -334,7 +363,6 @@ onMounted(() => {
 .menu-container {
   padding: 20px;
 }
-
 .card-header {
   display: flex;
   justify-content: space-between;
