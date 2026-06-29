@@ -218,7 +218,7 @@
 
       <!-- 折叠按钮 -->
       <el-button
-        v-if="collapsible && hiddenCount > 0"
+        v-if="showToggle && collapsible && hiddenCount > 0"
         link
         type="primary"
         :size="size"
@@ -278,6 +278,7 @@ const props = defineProps({
 
 const emit = defineEmits([
   'update:modelValue',
+  'update:expanded',  // 新增：通知外部展开/收起状态变化，供外部触发器同步使用
   'search',
   'reset',
   'change'
@@ -293,8 +294,13 @@ const RefreshIcon = Refresh
 const expanded = ref(props.defaultExpanded)
 const fieldsRef = ref(null)
 
+/**
+ * 切换折叠/展开状态
+ * @emits update:expanded 携带最新状态布尔值，供父组件或外部触发器同步
+ */
 function toggle() {
   expanded.value = !expanded.value
+  emit('update:expanded', expanded.value)
 }
 
 /**
@@ -488,8 +494,20 @@ function handleReset() {
 
 defineExpose({
   toggle,
-  expand: () => { expanded.value = true },
-  collapse: () => { expanded.value = false }
+  expand: () => {
+    if (!expanded.value) {
+      expanded.value = true
+      emit('update:expanded', true)
+    }
+  },
+  collapse: () => {
+    if (expanded.value) {
+      expanded.value = false
+      emit('update:expanded', false)
+    }
+  },
+  // 读取当前展开状态（供 ref.value.isExpanded() 使用）
+  isExpanded: () => expanded.value
 })
 </script>
 

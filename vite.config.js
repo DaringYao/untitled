@@ -28,7 +28,10 @@ export default defineConfig(({ mode }) => {
                     javascriptEnabled: true
                 },
                 scss: {
-                    additionalData: `@import "${resolve('src/styles/global.scss').replace(/\\/g, '/')}";`
+                    // 使用 dart-sass 推荐的 @use 取代废弃的 @import
+                    // @use ... as * 将 global.scss 的变量作为顶级变量暴露，避免 $xxx 变量需带命名空间引用
+                    additionalData: `@use "${resolve('src/styles/global.scss').replace(/\\/g, '/')}" as *;`,
+                    silenceDeprecations: ['import'] // 兜底：静默项目内残留的 @import 废弃警告（Dart Sass 3.0 移除前过渡）
                 }
             }
         },
