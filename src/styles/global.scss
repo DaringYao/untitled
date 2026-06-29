@@ -20,3 +20,48 @@ $border-light: #e4e7ed;
 // 背景颜色
 $bg-color: #f5f7fa;
 $bg-light: #fafafa;
+
+// ============================================================
+// CSS 自定义属性 (可在 vue scoped 样式 / 行内 style 中通过 var() 访问)
+// 区别于上面的 SCSS 变量: SCSS 变量只能在构建时被预处理替换,
+//   而 CSS 自定义属性运行时动态生效, 可被 JS 读 / 写.
+// 主要用于需要被多组件 / 行内样式复用的语义化颜色:
+//   - 健康度配色 (拓扑图健康状态 / 错误率 / 延迟警或阈)
+//   - 边缘标签 / 交叉 namespace 警示色
+// ============================================================
+:root {
+  // 语义化健康度 (与 TopologyChart 健康状态对应)
+  --color-health-healthy: #52c41a;
+  --color-health-warning: #faad14;
+  --color-health-error:   #f5222d;
+  --color-health-unknown: #909399;
+
+  // 主色 / 中性色 (高亮 / 警示 / 禁用)
+  --color-primary:        #1890ff;
+  --color-primary-hover:  #40a9ff;
+  --color-warning-strong: #fa8c16; // 跨 namespace 警示
+  --color-disabled:       #bfbfbf;
+  --color-disabled-soft:  #8c8c8c;
+
+  // 表格 / 画布边框 (与 Element Plus 默认一致)
+  --color-edge-default:   #91caff;
+  --color-border-dashed:  #bfbfbf;
+
+  // ===== 文本 / 背景 / 边框 基础色 (与 Element Plus 变量对应) =====
+  // 这些与上面的 SCSS 变量同名, 但这里是 CSS 自定义属性,
+  // 供 vue scoped 样式 / 行内 :style 动态引用.
+  --text-primary:     #303133;
+  --text-regular:     #606266;
+  --text-secondary:   #909399;
+  --text-placeholder: #c0c4cc;
+  --border-color:     #dcdfe6;
+  --border-light:     #e4e7ed;
+  --bg-color:         #f5f7fa;
+  --bg-light:         #fafafa;
+  --bg-page:          #f0f2f5;
+  --color-white:      #ffffff;
+  --color-success:    #67c23a;
+  --color-warning:    #e6a23c;
+  --color-danger:     #f56c6c;
+  --color-info:       #909399;
+}

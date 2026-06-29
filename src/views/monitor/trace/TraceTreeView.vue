@@ -10,10 +10,11 @@
         :prefix-icon="Search"
       />
       <el-select v-model="statusFilter" placeholder="状态筛选" clearable class="status-select">
-        <el-option label="全部" value="" />
-        <el-option label="正常" value="success" />
-        <el-option label="错误" value="error" />
-        <el-option label="慢请求" value="slow" />
+        <el-option label="全部" :value="''" />
+        <el-option label="正常 (OK)" :value="statusOptionKeys.ok" />
+        <el-option label="慢请求 (SLOW)" :value="statusOptionKeys.slow" />
+        <el-option label="错误 (ERROR)" :value="statusOptionKeys.error" />
+        <el-option label="禁用 (DISABLED)" :value="statusOptionKeys.disabled" />
       </el-select>
       <el-button type="primary" :icon="Search" @click="fetchTraces">搜索</el-button>
       <el-button :icon="Refresh" @click="handleReset">重置</el-button>
@@ -57,8 +58,8 @@
             <div class="detail-title">
               <el-icon class="detail-icon"><Document /></el-icon>
               <span class="detail-service-name">{{ selectedNode.serviceName }}</span>
-              <el-tag :type="getStatusTagType(selectedNode.status)" size="small" effect="dark">
-                {{ getStatusText(selectedNode.status) }}
+              <el-tag :type="selectedNodeTagType" size="small" effect="dark">
+                {{ selectedNodeStatusLabel }}
               </el-tag>
               <span class="detail-operation">{{ selectedNode.operationName }}</span>
             </div>
@@ -72,16 +73,22 @@
               <el-descriptions-item label="Span ID">
                 <span class="span-id">{{ selectedNode.id }}</span>
               </el-descriptions-item>
+              <el-descriptions-item label="Trace ID">
+                <span class="span-id">{{ selectedNode.trace_id || '-' }}</span>
+              </el-descriptions-item>
               <el-descriptions-item label="耗时">
-                <span :style="{ color: STATUS_COLORS[selectedNode.status] || STATUS_COLORS.normal, fontWeight: 'bold' }">
-                  {{ selectedNode.duration }}ms
+                <span :style="{ color: selectedNodeStatusColor, fontWeight: 'bold' }">
+                  {{ selectedNode.duration_ms || selectedNode.duration || 0 }}ms
                 </span>
               </el-descriptions-item>
               <el-descriptions-item label="占比">
                 {{ ((selectedNode.rate || 0) * 100).toFixed(1) }}%
               </el-descriptions-item>
               <el-descriptions-item label="开始时间">
-                {{ selectedNode.startTime || '-' }}
+                {{ formatOtelTime(selectedNode.start_time_unix_nano) }}
+              </el-descriptions-item>
+              <el-descriptions-item label="Span Kind">
+                {{ selectedNode.kind != null ? (SPAN_KIND_LABEL[selectedNode.kind] || '-') : '-' }}
               </el-descriptions-item>
               <el-descriptions-item label="子节点数">
                 <el-tag size="small" :type="hasChildren(selectedNode.id) ? 'primary' : 'info'">
@@ -91,17 +98,20 @@
               <el-descriptions-item label="节点层级">
                 第 {{ getNodeDepth(selectedNode.id) }} 层
               </el-descriptions-item>
+              <el-descriptions-item v-if="selectedNode[SPAN_FIELD.PARENT_SPAN_ID]" label="Parent Span ID" :span="2">
+                <span class="span-id">{{ selectedNode[SPAN_FIELD.PARENT_SPAN_ID] }}</span>
+              </el-descriptions-item>
               <el-descriptions-item label="状态描述" :span="2">
                 {{ getStatusDescription(selectedNode) }}
               </el-descriptions-item>
             </el-descriptions>
 
-            <!-- 日志列表 -->
+            <!-- 日志列表 (OTel Span Events 转换) -->
             <div class="detail-logs">
               <div class="logs-header">
                 <h4 class="logs-title">
                   <el-icon><Tickets /></el-icon>
-                  <span>执行日志</span>
+                  <span>OTel Span Events</span>
                 </h4>
                 <div class="logs-meta">
                   <el-radio-group v-model="logFilter" size="small">
@@ -109,6 +119,7 @@
                     <el-radio-button value="INFO">INFO</el-radio-button>
                     <el-radio-button value="WARN">WARN</el-radio-button>
                     <el-radio-button value="ERROR">ERROR</el-radio-button>
+                    <el-radio-button value="DEBUG">DEBUG</el-radio-button>
                   </el-radio-group>
                   <el-tag size="small" type="info" class="logs-count">
                     共 {{ filteredLogs.length }} 条
@@ -144,7 +155,7 @@
     <!-- 图例 -->
     <div class="legend-bar">
       <div class="legend-item">
-        <span class="legend-dot success"></span>
+        <span class="legend-dot ok"></span>
         <span>正常</span>
       </div>
       <div class="legend-item">
@@ -157,7 +168,7 @@
       </div>
       <div class="legend-info">
         <el-icon><InfoFilled /></el-icon>
-        <span>提示：点击节点可展开/收起，拖拽可平移画布，滚轮可缩放</span>
+        <span>提示：点击节点查看详情 (Span Events / Attributes), 拖拽可平移画布，滚轮可缩放</span>
       </div>
     </div>
   </div>
@@ -180,33 +191,40 @@ import {
 import { Search, Refresh, FullScreen, Expand, Fold, Loading, InfoFilled, Document, Close, Tickets } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 
+// ============== OTel / 企业级常量导入 ==============
+import {
+  SPAN_KIND,
+  SPAN_KIND_LABEL,
+  STATUS_CODE,
+  SPAN_FIELD,
+  SEMRES,
+  EFFECTIVE_STATUS,
+  EFFECTIVE_STATUS_LABEL,
+  EFFECTIVE_STATUS_TAG_TYPE,
+  EFFECTIVE_STATUS_COLOR,
+  SLOW_DURATION_THRESHOLD_MS,
+  TRACE_NODE_SIZE,
+  TRACE_LAYOUT_INDENT,
+  TRACE_GREY_COLOR,
+  TRACE_PADDING,
+  TRACE_FIT_PADDING,
+  deriveEffectiveStatus,
+} from '@/constants/trace/topologyConstants';
+import { MOCK_TRACE_TREE } from '@/mock/trace/traceMockData';
+import { debounce, formatOtelTime } from '@/utils/topologyUtils';
+
 // ============== Props 外部数据注入 ==============
 const props = defineProps({
-  /** 外部传入的 trace 树形数据 (与 mockTraceData 同构), 缺省时使用内置 mock */
+  /**
+   * 外部传入的 OTel trace 树形数据 (与 MOCK_TRACE_TREE 同构).
+   * 数据格式遵循 OpenTelemetry Span proto: 根节点的 span / children 字段.
+   * 缺省时使用内置 mock (MOCK_TRACE_TREE).
+   */
   traceData: {
     type: Object,
     default: null,
   },
 });
-
-// ============== 常量配置 ==============
-const STATUS_COLORS = {
-  success: '#52c41a',
-  error: '#ff4d4f',
-  slow: '#faad14',
-  normal: '#1890ff',
-  disabled: '#d9d9d9',
-};
-const STATUS_TEXT = {
-  success: '正常',
-  error: '错误',
-  slow: '慢请求',
-  normal: '正常',
-  disabled: '禁用',
-};
-const GREY_COLOR = '#e8e8e8';
-const NODE_SIZE = [240, 65];
-const LAYOUT_INDENT = 300;
 
 // ============== 响应式数据 ==============
 const searchQuery = ref('');
@@ -216,14 +234,20 @@ const graphInstance = shallowRef(null);
 const loading = ref(false);
 const hasData = ref(true);
 
+// 状态筛选选项 value 映射 (供模板 el-option 使用, 不暴露原始枚举)
+const statusOptionKeys = Object.freeze({
+  ok:       EFFECTIVE_STATUS.OK,
+  slow:     EFFECTIVE_STATUS.SLOW,
+  error:    EFFECTIVE_STATUS.ERROR,
+  disabled: EFFECTIVE_STATUS.DISABLED,
+});
+
 // ============== 详情面板状态 ==============
-// 当前选中的节点数据 (来自 graph.getNodeData(nodeId))
+// 当前选中的 span (OTel Span proto 格式, 包含 trace_id/span_id/status/events 等)
 const selectedNode = ref(null);
-// 详情面板显示控制
 const showDetail = ref(false);
-// 当前选中节点的 mock 日志
 const detailLogs = ref([]);
-// 日志过滤: all | INFO | WARN | ERROR
+// 日志过滤: all | INFO | WARN | ERROR | DEBUG (与 OTel SpanEvent 兼容)
 const logFilter = ref('all');
 
 // ============== 展开/收起状态跟踪 ==============
@@ -231,41 +255,6 @@ const logFilter = ref('all');
 // 因此用 Set 跟踪当前已展开的节点 ID, 解决"展开/收起全部"按钮的判断问题
 // 每次 initGraph 时会重新初始化
 let expandedSet = new Set();
-
-// ============== 模拟数据 ==============
-const mockTraceData = {
-  id: 'span-001',
-  serviceName: 'api-gateway',
-  operationName: 'POST /api/order/create',
-  duration: 538,
-  status: 'success',
-  startTime: '2024-01-15 10:30:00',
-  children: [
-    {
-      id: 'span-002',
-      serviceName: 'order-service',
-      operationName: 'createOrder',
-      duration: 320,
-      status: 'success',
-      children: [
-        { id: 'span-003', serviceName: 'inventory-service', operationName: 'checkStock', duration: 45, status: 'success', children: [] },
-        {
-          id: 'span-004',
-          serviceName: 'payment-service',
-          operationName: 'processPayment',
-          duration: 180,
-          status: 'slow',
-          children: [
-            { id: 'span-005', serviceName: 'bank-gateway', operationName: 'transfer', duration: 150, status: 'success', children: [] }
-          ]
-        },
-        { id: 'span-006', serviceName: 'notification-service', operationName: 'sendEmail', duration: 25, status: 'error', children: [] }
-      ]
-    },
-    { id: 'span-007', serviceName: 'user-service', operationName: 'getUserInfo', duration: 35, status: 'success', children: [] },
-    { id: 'span-008', serviceName: 'log-service', operationName: 'recordLog', duration: 12, status: 'success', children: [] }
-  ]
-};
 
 // ============== 详情面板辅助函数 ==============
 
@@ -275,89 +264,39 @@ const closeDetail = () => {
   selectedNode.value = null;
   detailLogs.value = [];
   logFilter.value = 'all';
-  console.log('[TraceTreeView] 详情面板已关闭');
 };
 
-// 根据节点数据生成 mock 日志 (状态不同, 日志内容不同)
-const generateMockLogs = (nodeData) => {
-  const status = nodeData?.status || 'normal';
-  const op = nodeData?.operationName || 'unknown';
-  const svc = nodeData?.serviceName || 'unknown-service';
-  const dur = nodeData?.duration || 0;
-  const baseTime = nodeData?.startTime || '2024-01-15 10:30:00';
-  // 不同状态生成不同日志模板
-  const templates = {
-    success: [
-      { level: 'INFO', message: `开始执行 ${op}` },
-      { level: 'INFO', message: `服务 ${svc} 接收请求, 参数校验通过` },
-      { level: 'DEBUG', message: `查询缓存: hit ratio=85%, key=svc:${svc}` },
-      { level: 'INFO', message: `${op} 业务逻辑执行完成, 耗时 ${dur}ms` },
-      { level: 'INFO', message: `响应已返回, status=200, 字节数=1024` },
-    ],
-    slow: [
-      { level: 'INFO', message: `开始执行 ${op}` },
-      { level: 'WARN', message: `服务 ${svc} 检测到慢调用, 当前耗时 ${Math.round(dur * 0.6)}ms` },
-      { level: 'WARN', message: `数据库查询耗时异常: SQL="SELECT * FROM orders WHERE id=?" 耗时 ${Math.round(dur * 0.4)}ms` },
-      { level: 'WARN', message: `建议优化: 增加索引 idx_user_id, 当前扫描行数 10000+` },
-      { level: 'INFO', message: `${op} 最终完成, 总耗时 ${dur}ms (超过阈值 200ms)` },
-    ],
-    error: [
-      { level: 'INFO', message: `开始执行 ${op}` },
-      { level: 'INFO', message: `服务 ${svc} 接收请求, 参数校验通过` },
-      { level: 'ERROR', message: `调用下游服务失败: connection timeout after 3000ms` },
-      { level: 'ERROR', message: `java.net.SocketTimeoutException: Read timed out` },
-      { level: 'ERROR', message: `回滚事务: undo log id=tx_20240115_103005_001` },
-      { level: 'ERROR', message: `${op} 执行失败, 响应 500 Internal Server Error` },
-    ],
-    normal: [
-      { level: 'INFO', message: `开始执行 ${op}` },
-      { level: 'INFO', message: `${op} 完成, 耗时 ${dur}ms` },
-    ],
-    disabled: [
-      { level: 'WARN', message: `服务 ${svc} 已被禁用, 请求被熔断` },
-      { level: 'INFO', message: `触发熔断规则: failure rate > 50% in 10s` },
-    ],
-  };
-  const list = templates[status] || templates.normal;
-  // 给每条日志加上递增时间戳
-  return list.map((item, idx) => {
-    const t = new Date(baseTime.replace(/-/g, '/'));
-    t.setMilliseconds(t.getMilliseconds() + idx * Math.max(1, Math.floor(dur / list.length)));
-    const pad = (n) => String(n).padStart(2, '0');
-    const timeStr = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}.${String(t.getMilliseconds()).padStart(3, '0')}`;
-    return { id: `${nodeData.id}-log-${idx}`, time: timeStr, ...item };
-  });
-};
+// OTel Span → UI 派生状态
+// 集中调用, 其他地方不重复实现 status 判断逻辑
+const statusOf = (span) => span ? deriveEffectiveStatus(span, { slowThresholdMs: SLOW_DURATION_THRESHOLD_MS }) : EFFECTIVE_STATUS.NORMAL;
 
-// 日志过滤 (按级别)
-const filteredLogs = computed(() => {
-  if (logFilter.value === 'all') return detailLogs.value;
-  return detailLogs.value.filter((log) => log.level === logFilter.value);
-});
+// selectedNode 派生属性 (供模板直接使用, 避免模板中重复写函数)
+const selectedNodeEffectiveStatus = computed(() => statusOf(selectedNode.value));
+const selectedNodeTagType         = computed(() => getStatusTagType(selectedNodeEffectiveStatus.value));
+const selectedNodeStatusLabel     = computed(() => getStatusText(selectedNodeEffectiveStatus.value));
+const selectedNodeStatusColor     = computed(() => getStatusColor(selectedNodeEffectiveStatus.value));
 
-// 状态 -> Element Plus el-tag type
-const getStatusTagType = (status) => {
-  const map = { success: 'success', error: 'danger', slow: 'warning', normal: 'info', disabled: 'info' };
-  return map[status] || 'info';
-};
+// 状态 -> Element Plus el-tag type (复用企业级常量)
+const getStatusTagType = (status) => EFFECTIVE_STATUS_TAG_TYPE[status] || 'info';
 
-// 状态 -> 中文
-const getStatusText = (status) => STATUS_TEXT[status] || '未知';
+// 状态 -> 中文标签 (复用企业级常量)
+const getStatusText = (status) => EFFECTIVE_STATUS_LABEL[status] || '未知';
 
-// 日志级别 -> el-tag type
-const getLogLevelTagType = (level) => {
-  const map = { INFO: 'info', DEBUG: '', WARN: 'warning', ERROR: 'danger' };
-  return map[level] ?? 'info';
-};
+// 状态 -> 颜色 (用于节点 / 进度条 / 状态点)
+const getStatusColor = (status) => EFFECTIVE_STATUS_COLOR[status] || EFFECTIVE_STATUS_COLOR[EFFECTIVE_STATUS.NORMAL];
 
 // 状态描述 (根据耗时+状态生成自然语言)
-const getStatusDescription = (node) => {
-  if (!node) return '';
-  const { status, duration } = node;
-  if (status === 'success') return `请求处理成功, 总耗时 ${duration}ms, 性能正常`;
-  if (status === 'slow') return `请求处理成功但耗时 ${duration}ms 超过阈值 (200ms), 建议优化`;
-  if (status === 'error') return `请求处理失败, 耗时 ${duration}ms 后异常退出, 请检查下游服务`;
-  if (status === 'disabled') return `服务已被熔断/禁用, 请求被拦截`;
+const getStatusDescription = (span) => {
+  if (!span) return '';
+  const status = statusOf(span);
+  const dur = span.duration_ms || 0;
+  if (status === EFFECTIVE_STATUS.OK) return `请求处理成功, 总耗时 ${dur}ms, 性能正常`;
+  if (status === EFFECTIVE_STATUS.SLOW) return `请求处理成功但耗时 ${dur}ms 超过阈值 (${SLOW_DURATION_THRESHOLD_MS}ms), 建议优化`;
+  if (status === EFFECTIVE_STATUS.ERROR) {
+    const msg = span.status?.message ? `: ${span.status.message}` : '';
+    return `请求处理失败, 耗时 ${dur}ms 后异常退出${msg}, 请检查下游服务`;
+  }
+  if (status === EFFECTIVE_STATUS.DISABLED) return `服务已被熔断/禁用, 请求被拦截`;
   return `节点状态: ${status || '未知'}`;
 };
 
@@ -376,18 +315,20 @@ const getChildrenCount = (id) => {
 };
 
 // 节点层级 (根=1, 依次递增)
+// OTel: 通过 parent_span_id 链向上遍历
 const getNodeDepth = (id) => {
   const graph = graphInstance.value;
   if (!graph) return 1;
   const allNodes = graph.getNodeData();
   const node = allNodes.find((n) => n.id === id);
   if (!node) return 1;
-  // 通过 parentId 链向上遍历
   let depth = 1;
   let cur = node;
   const map = new Map(allNodes.map((n) => [n.id, n]));
-  while (cur?.data?.parentId || cur?.parentId) {
-    const pid = cur.data?.parentId || cur.parentId;
+  while (cur?.data?.parent_span_id || cur?.parentSpanId || cur?.data?.[SPAN_FIELD.PARENT_SPAN_ID]) {
+    const pid = cur.data?.parent_span_id
+      || cur.parentSpanId
+      || cur.data?.[SPAN_FIELD.PARENT_SPAN_ID];
     const parent = map.get(pid);
     if (!parent) break;
     depth += 1;
@@ -396,19 +337,99 @@ const getNodeDepth = (id) => {
   return depth;
 };
 
-// ============== 工具函数 ==============
-const calcDurationRate = (duration, rootDuration) => Math.min(duration / rootDuration, 1);
+// ============== OTel Span Event → UI 日志行 转换 ==============
+// 与上一版的硬编码日志模板不同, 这里根据 OTel Span Event 生成.
+// 事件示例:
+//   { name: 'exception', time_offset_ms: 295, attributes: { 'exception.type': '...', ... } }
+//   { name: 'db.query.slow', time_offset_ms: 200, attributes: { 'db.duration_ms': 160 } }
+//
+// 转换规则:
+//   - 日志级别从 event.name 启发式推断: 'exception'→ERROR, 含 'warn'→WARN, 其余 INFO
+//   - message: event.name + ' | ' + attributes 中关键字段拼装
+//   - time: 基于 span.start_time_unix_nano + time_offset_ms
+const deriveLogLevel = (eventName) => {
+  if (!eventName) return 'INFO';
+  const lower = eventName.toLowerCase();
+  if (lower.includes('exception') || lower.includes('error') || lower.includes('fail')) return 'ERROR';
+  if (lower.includes('warn') || lower.includes('slow')) return 'WARN';
+  if (lower.includes('debug')) return 'DEBUG';
+  return 'INFO';
+};
 
-// 防抖函数
-const debounce = (fn, delay = 200) => {
-  let timer = null;
-  return (...args) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), delay);
+// 根据事件名从 attributes 中挑选最关键的描述字段
+const pickEventMessage = (eventName, attrs = {}) => {
+  const e = eventName || 'event';
+  // exception 类事件: 拼接异常类型 + message
+  if (attrs['exception.type']) {
+    const msg = attrs['exception.message'] || '';
+    return `${e}: ${attrs['exception.type']}${msg ? ` - ${msg}` : ''}`;
+  }
+  // db.slow 类事件: 拼接 SQL 与耗时
+  if (e.includes('slow') && attrs['db.statement']) {
+    return `${e}: SQL="${attrs['db.statement']}" 耗时 ${attrs['db.duration_ms'] || 0}ms`;
+  }
+  // 业务警告
+  if (attrs['warning']) return `${e}: ${attrs['warning']}`;
+  // 默认: event 名 + 第一/二个 attribute 拼接
+  const keys = Object.keys(attrs).slice(0, 2);
+  if (keys.length === 0) return e;
+  const kv = keys.map((k) => `${k}=${attrs[k]}`).join(', ');
+  return `${e} (${kv})`;
+};
+
+// OTel Span Event → UI 日志行 (兼容旧递归实现, 简单稳定)
+// 注: 这里刻意保留简单递归版本, 避免 G6 5.x 自定义节点 + 复杂 spanEventsToLogs
+// 链路交互时栈遍历带来的额外开销 (节点渲染与日志生成不在同一调用栈)
+const spanEventsToLogs = (root) => {
+  if (!root) return [];
+  const logs = [];
+  const walk = (span, parentStartNs = 0) => {
+    const startNs = parentStartNs || span.start_time_unix_nano || 0;
+    const spanId = span.span_id || 'unknown';
+    const events = Array.isArray(span.events) ? span.events : [];
+    events.forEach((ev, idx) => {
+      const offsetMs = ev?.time_offset_ms ?? 0;
+      const timeNs = startNs + offsetMs * 1_000_000;
+      logs.push({
+        id: `${spanId}-ev-${idx}`,
+        time: formatOtelTime(timeNs),
+        level: deriveLogLevel(ev?.name),
+        message: pickEventMessage(ev?.name, ev?.attributes || {}),
+        attributes: ev?.attributes || {},
+        _spanId: spanId,
+      });
+    });
+    if (Array.isArray(span.children)) {
+      span.children.forEach((c) => walk(c, span.start_time_unix_nano));
+    }
   };
+  walk(root);
+  return logs;
+};
+
+// 日志过滤 (按级别)
+const filteredLogs = computed(() => {
+  if (logFilter.value === 'all') return detailLogs.value;
+  return detailLogs.value.filter((log) => log.level === logFilter.value);
+});
+
+// 日志级别 -> el-tag type
+const getLogLevelTagType = (level) => {
+  const map = { INFO: 'info', DEBUG: '', WARN: 'warning', ERROR: 'danger' };
+  return map[level] ?? 'info';
+};
+
+// ============== 工具函数 ==============
+// 计算 span duration 在根 span 总耗时中的占比 (用于进度条)
+// span: 当前 span; rootDuration: 根 span 的 duration_ms; 0/1 之间的比例
+const calcDurationRate = (span, rootDuration) => {
+  if (!span?.duration_ms || !rootDuration) return 0;
+  return Math.min(span.duration_ms / rootDuration, 1);
 };
 
 // ============== 自定义节点 ==============
+// 节点上所有颜色 (status 点 / 进度条 / 状态文字) 均走 EFFECTIVE_STATUS_COLOR.
+// 注意: Rect 内 upsert 的子图形是 G6 canvas 渲染,不走 CSS,所以颜色仍传 hex。
 class TraceSpanNode extends Rect {
   get data() {
     return this.context.model.getNodeLikeDatum(this.id);
@@ -418,6 +439,12 @@ class TraceSpanNode extends Rect {
     return this.context.model.getChildrenData(this.id);
   }
 
+  // 计算 UI 状态颜色 (复用组件级 getStatusColor)
+  _statusColor() {
+    const span = this.data || {};
+    return getStatusColor(statusOf(span));
+  }
+
   getServiceNameStyle(attributes) {
     const [width, height] = this.getSize(attributes);
     return { x: -width / 2 + 8, y: -height / 2 + 16, text: this.data.serviceName || '', fontSize: 13, fontWeight: 'bold', fill: '#333' };
@@ -425,18 +452,18 @@ class TraceSpanNode extends Rect {
 
   getOperationStyle(attributes) {
     const [width] = this.getSize(attributes);
-    return { x: -width / 2 + 8, y: 2, text: this.data.operationName || '', fontSize: 11, fill: '#666' };
+    return { x: -width / 2 + 8, y: 2, text: this.data.operationName || this.data.name || '', fontSize: 11, fill: '#666' };
   }
 
   getDurationStyle(attributes) {
     const [width, height] = this.getSize(attributes);
-    const color = STATUS_COLORS[this.data.status] || STATUS_COLORS.normal;
-    return { x: width / 2 - 8, y: -height / 2 + 16, text: `${this.data.duration || 0}ms`, fontSize: 12, fontWeight: 'bold', textAlign: 'right', fill: color };
+    const color = this._statusColor();
+    return { x: width / 2 - 8, y: -height / 2 + 16, text: `${this.data.duration || this.data.duration_ms || 0}ms`, fontSize: 12, fontWeight: 'bold', textAlign: 'right', fill: color };
   }
 
   getStatusStyle(attributes) {
     const [width] = this.getSize(attributes);
-    const color = STATUS_COLORS[this.data.status] || STATUS_COLORS.normal;
+    const color = this._statusColor();
     return { x: width / 2 - 12, y: -2, width: 8, height: 8, radius: 4, fill: color };
   }
 
@@ -444,15 +471,15 @@ class TraceSpanNode extends Rect {
     const { radius } = attributes;
     const [width, height] = this.getSize(attributes);
     const rate = this.data.rate || 0;
-    const color = STATUS_COLORS[this.data.status] || STATUS_COLORS.normal;
-    return { x: -width / 2, y: height / 2 - 4, width, height: 4, radius: [0, 0, radius, radius], fill: `linear-gradient(to right, ${color} ${rate * 100}%, ${GREY_COLOR} ${rate * 100}%)` };
+    const color = this._statusColor();
+    return { x: -width / 2, y: height / 2 - 4, width, height: 4, radius: [0, 0, radius, radius], fill: `linear-gradient(to right, ${color} ${rate * 100}%, ${TRACE_GREY_COLOR} ${rate * 100}%)` };
   }
 
   getCollapseStyle(attributes) {
     if (this.childrenData.length === 0) return false;
     const { collapsed } = attributes;
     const [width] = this.getSize(attributes);
-    return { backgroundFill: '#fff', backgroundHeight: 16, backgroundLineWidth: 1, backgroundRadius: 8, backgroundStroke: GREY_COLOR, backgroundWidth: 16, cursor: 'pointer', fill: '#666', fontSize: 14, text: collapsed ? '+' : '-', textAlign: 'center', textBaseline: 'middle', x: width / 2, y: 0 };
+    return { backgroundFill: '#fff', backgroundHeight: 16, backgroundLineWidth: 1, backgroundRadius: 8, backgroundStroke: TRACE_GREY_COLOR, backgroundWidth: 16, cursor: 'pointer', fill: '#666', fontSize: 14, text: collapsed ? '+' : '-', textAlign: 'center', textBaseline: 'middle', x: width / 2, y: 0 };
   }
 
   drawCollapseShape(attributes, container) {
@@ -476,7 +503,7 @@ class TraceSpanNode extends Rect {
   }
 
   getKeyStyle(attributes) {
-    return { ...super.getKeyStyle(attributes), fill: '#fff', lineWidth: 1, stroke: GREY_COLOR, shadowColor: 'rgba(0,0,0,0.1)', shadowBlur: 4, shadowOffsetY: 2, cursor: this.childrenData.length > 0 ? 'pointer' : 'default' };
+    return { ...super.getKeyStyle(attributes), fill: '#fff', lineWidth: 1, stroke: TRACE_GREY_COLOR, cursor: this.childrenData.length > 0 ? 'pointer' : 'default' };
   }
 
   render(attributes = this.parsedAttributes, container) {
@@ -516,40 +543,56 @@ const initGraph = (data) => {
   const rect = container.getBoundingClientRect();
   const width = rect.width || 800;
   const height = rect.height || 500;
-  const rootDuration = data.duration || 1;
+  const rootDuration = data.duration_ms || data.duration || 1;
   const childCount = data?.children?.length || 0;
-  console.log(`[TraceTreeView] 初始化 G6, 容器: ${width}x${height}, 数据根节点: ${data?.id}, 子节点数: ${childCount}`);
+  console.log(`[TraceTreeView] 初始化 G6, 容器: ${width}x${height}, 数据根节点: ${data?.span_id}, 子节点数: ${childCount}`);
 
   const graph = new Graph({
     container,
     width,
     height,
-    // G6 5.x: fitView 是实例方法, render 内部会自动 autoFit, 不再需要 autoFit 构造参数
-    padding: [60, 100, 60, 100],
+    padding: TRACE_PADDING,
     data: treeToGraphData(data, {
+      // OTel Span → G6 数据适配
+      // G6 5.x 的 idOf() 要求节点/边/Combo 都有 id 字段 (边会自动从 source-target 拼接);
+      // OTel proto 用的是 span_id, 这里显式映射 id=span_id.
+      // 同时 getEdgeData 必须用 span_id 生成 source/target, 否则
+      // isEdgeData() 判别失败, 边数据会进入 toGraphlibData 节点分支, 抛 idOf 错误.
       getNodeData: (datum, depth) => ({
         ...datum,
-        rate: calcDurationRate(datum.duration, rootDuration),
-        style: { collapsed: depth >= 2 }
+        id: datum.span_id,                                          // OTel span_id → G6 id (节点)
+        serviceName:   datum.resource?.[SEMRES.SERVICE_NAME] || datum.serviceName || '-',
+        operationName: datum.name || datum.operationName || '-',
+        duration:      datum.duration_ms || datum.duration || 0,
+        rate:          calcDurationRate(datum, rootDuration),
+        style: { collapsed: depth >= 2 },
+      }),
+      getEdgeData: (source, target) => ({                            // 边同样需要 OTel→G6 字段映射
+        source: source.span_id,
+        target: target.span_id,
       }),
     }),
     node: {
       type: 'trace-span-node',
-      style: { size: NODE_SIZE, ports: [{ placement: 'left' }, { placement: 'right' }], radius: 8 },
+      style: {
+        size:  TRACE_NODE_SIZE,
+        ports: [{ placement: 'left' }, { placement: 'right' }],
+        radius: 8,
+      },
     },
     edge: {
       type: 'cubic-horizontal',
-      style: { stroke: GREY_COLOR, lineWidth: 2 },
+      style: { stroke: TRACE_GREY_COLOR, lineWidth: 2 },
     },
     layout: {
       type: 'indented',
       direction: 'LR',
       dropCap: false,
-      indent: LAYOUT_INDENT,
-      getHeight: () => NODE_SIZE[1],
+      indent: TRACE_LAYOUT_INDENT,
+      getHeight: () => TRACE_NODE_SIZE[1],
     },
     behaviors: [
-      { type: 'zoom-canvas', sensitivity: 0.5 }, 
+      { type: 'zoom-canvas', sensitivity: 0.5 },
       'drag-canvas',
       { type: 'hover-activate', degree: 1 },
     ],
@@ -558,39 +601,18 @@ const initGraph = (data) => {
     },
   });
 
-  // 添加 tooltip 显示
-  graph.on('node:pointerenter', (event) => {
-    const nodeId = event.target.id;
-    const nodeData = graph.getNodeData(nodeId);
-    if (!nodeData) return;
-    showTooltip(event.nativeEvent || event, nodeData);
-  });
-
-  graph.on('node:pointerleave', () => {
-    hideTooltip();
-  });
-
-  graph.on('canvas:drag', () => {
-    hideTooltip();
-  });
-
-  // 点击节点卡片: 在下方展示该节点的详情面板 (含基本信息 + 执行日志)
-  // 注意: 节点上的 + / - 折叠按钮有 stopPropagation, 不会触发此事件, 由折叠按钮单独控制展开/收起
+  // 点击节点卡片: 在下方展示该 span 的详情面板 (含基本信息 + OTel Events 日志)
   graph.on('node:click', (event) => {
     const nodeId = event.target.id;
     const nodeData = graph.getNodeData(nodeId);
     if (!nodeData) return;
-    console.log('[TraceTreeView] 节点被点击:', nodeId, nodeData.serviceName);
-    // 1. 设置当前选中节点
     selectedNode.value = nodeData;
-    // 2. 生成该节点的 mock 日志
-    detailLogs.value = generateMockLogs(nodeData);
-    // 3. 显示详情面板
+    detailLogs.value = spanEventsToLogs(nodeData);
     showDetail.value = true;
   });
 
   graph.once(GraphEvent.AFTER_RENDER, () => {
-    graph.fitView({ padding: 60 });
+    graph.fitView({ padding: TRACE_FIT_PADDING });
   });
 
   // G6 5.x 必须显式调用 render() 才会真正绘制
@@ -603,7 +625,6 @@ const initGraph = (data) => {
         console.warn('[TraceTreeView] 警告: 渲染后没有节点, 请检查数据源和筛选条件');
       }
       // 初始化 expandedSet: 收集所有有子节点且初始为展开的节点
-      // (初始 data 中 style.collapsed=false 的是展开的)
       try {
         const allNodes = graph.getNodeData();
         allNodes.forEach((node) => {
@@ -612,7 +633,6 @@ const initGraph = (data) => {
             expandedSet.add(node.id);
           }
         });
-        console.log('[TraceTreeView] 初始展开节点:', [...expandedSet]);
       } catch (e) {
         console.warn('[TraceTreeView] 初始化 expandedSet 失败:', e);
       }
@@ -628,18 +648,15 @@ const handleResize = debounce(() => {
   const graph = graphInstance.value;
   const container = containerRef.value;
   if (!graph || !container) return;
-  
   const rect = container.getBoundingClientRect();
   graph.setSize(rect.width, rect.height);
-  graph.fitView({ padding: 60 });
+  graph.fitView({ padding: TRACE_FIT_PADDING });
 }, 200);
 
 // 适应画布
 const handleFitView = () => {
   const graph = graphInstance.value;
-  if (graph) {
-    graph.fitView({ padding: 60 });
-  }
+  if (graph) graph.fitView({ padding: TRACE_FIT_PADDING });
 };
 
 // 展开全部 - 展开所有有子节点的收起节点
@@ -650,35 +667,23 @@ const handleExpandAll = () => {
     ElMessage.warning('图表未就绪');
     return;
   }
-
   try {
     const allNodes = graph.getNodeData();
     const toExpand = [];
     allNodes.forEach((node) => {
-      // 跳过已经展开的
       if (expandedSet.has(node.id)) return;
-      // 跳过没有子节点的
       const children = graph.getChildrenData(node.id);
-      if (children && children.length > 0) {
-        toExpand.push(node.id);
-      }
+      if (children && children.length > 0) toExpand.push(node.id);
     });
-
-    console.log('[TraceTreeView] 展开全部, 目标节点:', toExpand);
-
     if (toExpand.length === 0) {
       ElMessage.info('所有节点已展开');
       return;
     }
-
-    // 逐个调用 (G6 5.x 不支持批量, 传数组会静默失败)
     toExpand.forEach((id) => {
-      graph.expandElement(id, true); // true = 启用动画
+      graph.expandElement(id, true);
       expandedSet.add(id);
     });
-
-    // 动画结束后重新适应画布
-    setTimeout(() => graph.fitView({ padding: 60 }), 400);
+    setTimeout(() => graph.fitView({ padding: TRACE_FIT_PADDING }), 400);
     ElMessage.success(`已展开 ${toExpand.length} 个节点`);
   } catch (e) {
     console.error('[TraceTreeView] 展开失败:', e);
@@ -687,43 +692,31 @@ const handleExpandAll = () => {
 };
 
 // 收起全部 - 收起除根节点外的所有展开节点
-// 注意: G6 5.x 的 expandElement/collapseElement 只接受单个 id, 不可传数组
-// 注意: graph.getRootsData() 是 DataController 上的方法, Graph 类上没有, 这里改用根节点 ID 排除
 const handleCollapseAll = () => {
   const graph = graphInstance.value;
   if (!graph) {
     ElMessage.warning('图表未就绪');
     return;
   }
-
   try {
     const allNodes = graph.getNodeData();
-
-    // 找出需要收起的节点: 在 expandedSet 中, 但不是根节点
-    // 用 mockTraceData.id (或 props.traceData.id) 作为根节点 ID 排除
-    const rootId = (props.traceData?.id) || mockTraceData.id;
+    // OTel 根 span id 即 trace 入口; 同时兼容 props.traceData / MOCK_TRACE_TREE
+    const rootId = (props.traceData?.span_id) || MOCK_TRACE_TREE.span_id;
     const toCollapse = [];
     allNodes.forEach((node) => {
-      if (!expandedSet.has(node.id)) return;       // 已收起
-      if (node.id === rootId) return;              // 跳过根节点
+      if (!expandedSet.has(node.id)) return;
+      if (node.id === rootId) return;
       toCollapse.push(node.id);
     });
-
-    console.log('[TraceTreeView] 收起全部, 目标节点:', toCollapse, '根节点:', rootId);
-
     if (toCollapse.length === 0) {
       ElMessage.info('没有可收起的节点');
       return;
     }
-
-    // 逐个调用 (G6 5.x 不支持批量, 传数组会静默失败)
     toCollapse.forEach((id) => {
-      graph.collapseElement(id, true); // true = 启用动画
+      graph.collapseElement(id, true);
       expandedSet.delete(id);
     });
-
-    // 动画结束后重新适应画布
-    setTimeout(() => graph.fitView({ padding: 60 }), 400);
+    setTimeout(() => graph.fitView({ padding: TRACE_FIT_PADDING }), 400);
     ElMessage.success(`已收起 ${toCollapse.length} 个节点`);
   } catch (e) {
     console.error('[TraceTreeView] 收起失败:', e);
@@ -770,16 +763,12 @@ const tryInitWithRetry = (data, attempt = 1) => {
   const rect = container.getBoundingClientRect();
   const width = rect.width;
   const height = rect.height;
-  // 容器尺寸仍为 0 (很可能是 el-tab-pane 隐藏), 等待后重试
   if (width === 0 || height === 0) {
-    if (attempt === 1) {
-      console.log('[TraceTreeView] 容器尺寸为 0, 启动重试机制 (el-tab-pane 隐藏场景)');
-    }
+    if (attempt === 1) console.log('[TraceTreeView] 容器尺寸为 0, 启动重试机制 (el-tab-pane 隐藏场景)');
     retryTimer = setTimeout(() => tryInitWithRetry(data, attempt + 1), RETRY_DELAY);
     return;
   }
   console.log(`[TraceTreeView] 容器尺寸就绪 (第 ${attempt} 次尝试): ${width}x${height}`);
-  // 销毁旧实例 (如果有)
   destroyGraph();
   initGraph(data);
 };
@@ -792,10 +781,9 @@ const setupResizeObserver = () => {
   resizeObserver = new ResizeObserver((entries) => {
     for (const entry of entries) {
       const { width, height } = entry.contentRect;
-      // 仅在尺寸从 0 变为有尺寸时, 且当前没有 graph 实例, 才自动初始化
       if (width > 0 && height > 0 && !graphInstance.value) {
         console.log(`[TraceTreeView] ResizeObserver 触发: ${width}x${height}, 自动初始化`);
-        tryInitWithRetry(mockTraceData, 1);
+        tryInitWithRetry(MOCK_TRACE_TREE, 1);
       }
     }
   });
@@ -806,10 +794,9 @@ const setupResizeObserver = () => {
 
 // 暴露给父组件的方法: 重新加载数据 (data 可选, 不传则用当前数据)
 const redraw = (data) => {
-  const target = data || props.traceData || mockTraceData;
+  const target = data || props.traceData || MOCK_TRACE_TREE;
   console.log('[TraceTreeView] redraw 被调用, 节点数:', target?.children?.length);
   loading.value = true;
-  // 清理残留重试 timer
   if (retryTimer) {
     clearTimeout(retryTimer);
     retryTimer = null;
@@ -824,114 +811,21 @@ const redraw = (data) => {
 // 暴露给父组件: 适应画布
 const fitView = () => {
   const graph = graphInstance.value;
-  if (graph) {
-    graph.fitView({ padding: 60 });
-  }
+  if (graph) graph.fitView({ padding: TRACE_FIT_PADDING });
 };
 
 // 暴露给父组件: 获取 graph 实例
 const getGraph = () => graphInstance.value;
 
-// ============== Tooltip 管理 ==============
-let tooltipEl = null;
-
-const createTooltipEl = () => {
-  if (tooltipEl) return tooltipEl;
-  
-  tooltipEl = document.createElement('div');
-  tooltipEl.className = 'trace-tooltip';
-  tooltipEl.style.cssText = `
-    position: fixed;
-    padding: 12px 16px;
-    background: rgba(0, 0, 0, 0.85);
-    color: #fff;
-    border-radius: 6px;
-    font-size: 12px;
-    line-height: 1.6;
-    pointer-events: none;
-    z-index: 9999;
-    max-width: 320px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    display: none;
-  `;
-  document.body.appendChild(tooltipEl);
-  return tooltipEl;
-};
-
-const showTooltip = (event, data) => {
-  const el = createTooltipEl();
-  const statusColor = STATUS_COLORS[data.status] || STATUS_COLORS.normal;
-  const statusText = STATUS_TEXT[data.status] || '未知';
-  const rate = ((data.rate || 0) * 100).toFixed(1);
-  
-  el.innerHTML = `
-    <div style="font-weight: bold; font-size: 14px; margin-bottom: 8px; color: #fff;">
-      ${data.serviceName || '-'}
-    </div>
-    <div style="color: #ccc; margin-bottom: 6px;">
-      <span style="color: #999;">接口:</span> ${data.operationName || '-'}
-    </div>
-    <div style="display: flex; gap: 16px; margin-top: 8px;">
-      <div>
-        <span style="color: #999;">耗时:</span>
-        <span style="color: ${statusColor}; font-weight: bold;">${data.duration || 0}ms</span>
-      </div>
-      <div>
-        <span style="color: #999;">占比:</span>
-        <span style="color: #fff;">${rate}%</span>
-      </div>
-      <div>
-        <span style="color: #999;">状态:</span>
-        <span style="color: ${statusColor};">● ${statusText}</span>
-      </div>
-    </div>
-    ${data.startTime ? `<div style="color: #999; margin-top: 8px; font-size: 11px;">开始时间: ${data.startTime}</div>` : ''}
-  `;
-  
-  // 获取鼠标位置 - 兼容多种事件格式
-  let x, y;
-  if (event.clientX !== undefined) {
-    x = event.clientX;
-    y = event.clientY;
-  } else if (event.client) {
-    x = event.client.x;
-    y = event.client.y;
-  } else {
-    x = event.x || 0;
-    y = event.y || 0;
-  }
-  
-  x += 15;
-  y += 15;
-  
-  // 防止超出屏幕
-  el.style.display = 'block';
-  const rect = el.getBoundingClientRect();
-  const finalX = x + rect.width > window.innerWidth ? x - rect.width - 30 : x;
-  const finalY = y + rect.height > window.innerHeight ? y - rect.height - 30 : y;
-  
-  el.style.left = `${finalX}px`;
-  el.style.top = `${finalY}px`;
-};
-
-const hideTooltip = () => {
-  if (tooltipEl) {
-    tooltipEl.style.display = 'none';
-  }
-};
-
 // ============== 事件处理 ==============
 const fetchTraces = async () => {
   console.log('[TraceTreeView] 搜索条件:', searchQuery.value, statusFilter.value);
   loading.value = true;
-
   // 模拟网络延迟
   await new Promise(resolve => setTimeout(resolve, 500));
-
   destroyGraph();
   await nextTick();
-  // 走重试机制, 防止 el-tab-pane 隐藏场景下尺寸仍为 0
-  tryInitWithRetry(mockTraceData, 1);
+  tryInitWithRetry(MOCK_TRACE_TREE, 1);
   loading.value = false;
   hasData.value = true;
 };
@@ -950,19 +844,13 @@ const loadIconFont = () => {
 onMounted(() => {
   loadIconFont();
   // 启动重试机制 + ResizeObserver, 解决 el-tab-pane 隐藏场景下不显示问题
-  tryInitWithRetry(props.traceData || mockTraceData, 1);
+  tryInitWithRetry(props.traceData || MOCK_TRACE_TREE, 1);
   setupResizeObserver();
   window.addEventListener('resize', handleResize);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize);
-  hideTooltip();
-  if (tooltipEl) {
-    document.body.removeChild(tooltipEl);
-    tooltipEl = null;
-  }
-  // 清理残留 timer 和 observer
   if (retryTimer) {
     clearTimeout(retryTimer);
     retryTimer = null;
@@ -983,7 +871,6 @@ watch(
       redraw(newData);
     }
   },
-  { deep: true }
 );
 
 // ============== 暴露给父组件的 API ==============
@@ -1002,7 +889,7 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background-color: #f5f7fa;
+  background-color: var(--bg-color);
 }
 
 .search-bar {
@@ -1010,7 +897,7 @@ defineExpose({
   align-items: center;
   gap: 12px;
   padding: 16px 20px;
-  background: #fff;
+  background: var(--color-white, #fff);
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
 }
@@ -1049,7 +936,7 @@ defineExpose({
   width: 100%;
   height: 100%;
   min-height: 500px;
-  background: #fafbfc;
+  background: var(--bg-light, #fafbfc);
   position: relative;
   /* 强制 G6 5.x 内部 canvas/svg 元素填满容器, 解决 el-tab-pane 切换后尺寸异常 */
   overflow: hidden;
@@ -1074,7 +961,7 @@ defineExpose({
   justify-content: center;
   background: rgba(255, 255, 255, 0.9);
   gap: 12px;
-  color: #409eff;
+  color: var(--color-primary, #409eff);
   font-size: 14px;
 }
 
@@ -1093,11 +980,11 @@ defineExpose({
   align-items: center;
   gap: 24px;
   padding: 12px 20px;
-  background: #fff;
+  background: var(--color-white, #fff);
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
   font-size: 13px;
-  color: #606266;
+  color: var(--text-regular, #606266);
 }
 
 .legend-item {
@@ -1112,16 +999,16 @@ defineExpose({
   border-radius: 50%;
 }
 
-.legend-dot.success {
-  background-color: #52c41a;
+.legend-dot.ok {
+  background-color: var(--color-health-healthy);
 }
 
 .legend-dot.slow {
-  background-color: #faad14;
+  background-color: var(--color-health-warning);
 }
 
 .legend-dot.error {
-  background-color: #ff4d4f;
+  background-color: var(--color-health-error);
 }
 
 .legend-info {
@@ -1129,7 +1016,7 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #909399;
+  color: var(--text-secondary, #909399);
   font-size: 12px;
 }
 
@@ -1171,7 +1058,7 @@ defineExpose({
   justify-content: space-between;
   align-items: center;
   padding-bottom: 10px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-light, #ebeef5);
   flex-shrink: 0;
 }
 
@@ -1185,20 +1072,20 @@ defineExpose({
 
 .detail-icon {
   font-size: 18px;
-  color: #409eff;
+  color: var(--color-primary, #409eff);
   flex-shrink: 0;
 }
 
 .detail-service-name {
   font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary, #303133);
   flex-shrink: 0;
 }
 
 .detail-operation {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-secondary, #909399);
   font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1210,15 +1097,15 @@ defineExpose({
 .span-id {
   font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
   font-size: 12px;
-  color: #606266;
-  background: #f5f7fa;
+  color: var(--text-regular, #606266);
+  background: var(--bg-color, #f5f7fa);
   padding: 2px 6px;
   border-radius: 3px;
 }
 
 .detail-desc :deep(.el-descriptions__label) {
   width: 90px;
-  color: #909399;
+  color: var(--text-secondary, #909399);
   font-weight: 500;
 }
 
@@ -1248,11 +1135,11 @@ defineExpose({
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary, #303133);
 }
 
 .logs-title .el-icon {
-  color: #409eff;
+  color: var(--color-primary, #409eff);
   font-size: 16px;
 }
 
@@ -1272,8 +1159,8 @@ defineExpose({
 }
 
 .logs-table :deep(.el-table__header) th {
-  background-color: #fafafa;
-  color: #606266;
+  background-color: var(--bg-light, #fafafa);
+  color: var(--text-regular, #606266);
   font-weight: 600;
   font-size: 12px;
   padding: 6px 0;
