@@ -228,11 +228,32 @@
             v-for="ns in namespaceGroups"
             :key="ns.name"
             class="ns-chip"
-            :class="{ 'ns-chip--inactive': isNamespaceHidden(ns.name) }"
+            :class="{
+              'ns-chip--inactive': isNamespaceHidden(ns.name),
+              'ns-chip--k8s': nsSourceOf(ns.name) === 'k8s',
+            }"
             :style="chipStyle(ns)"
             @click="toggleNamespace(ns.name)"
         >
           <span class="ns-chip__dot" :style="{ background: resolveNamespaceColor(ns.name) }" />
+          <!-- SkyWalking K8s service-map 对齐: K8s 命名空间 chip 顶部加 "k8s" 标签徽标,
+               区分 OTel service.namespace / deployment.environment 等其他来源 -->
+          <el-tag
+              v-if="nsSourceOf(ns.name) === 'k8s'"
+              size="small"
+              effect="dark"
+              type="success"
+              class="ns-chip__k8s"
+              title="来自 OTel Resource 的 k8s.namespace.name"
+          >k8s</el-tag>
+          <el-tag
+              v-else-if="nsSourceOf(ns.name) === 'otel'"
+              size="small"
+              effect="plain"
+              type="info"
+              class="ns-chip__k8s"
+              title="来自 OTel Resource 的 service.namespace"
+          >otel</el-tag>
           <span class="ns-chip__name">{{ ns.label }}</span>
           <span class="ns-chip__count">{{ ns.serviceCount }}</span>
           <span v-if="ns.error > 0" class="ns-chip__alert ns-chip__alert--error">!</span>
@@ -276,6 +297,20 @@
           </div>
 
           <div class="side-panel__body">
+            <!-- SkyWalking 风格: 命名规则展示 (当 service.name 含 `<group>::<base>` 时拆开显示) -->
+            <div v-if="(selectedNode?.resource?.[SEMRES.SERVICE_NAME] || '').includes('::')" class="side-panel__naming">
+              <el-tag size="small" type="info" effect="plain" class="side-panel__naming-tag">
+                {{ namingRule?.alias || 'group' }}
+              </el-tag>
+              <span class="side-panel__naming-value">
+                {{ (selectedNode.resource[SEMRES.SERVICE_NAME] || '').split('::')[0] }}
+              </span>
+              <span class="side-panel__naming-sep">·</span>
+              <span class="side-panel__naming-base">
+                {{ (selectedNode.resource[SEMRES.SERVICE_NAME] || '').split('::').slice(1).join('::') }}
+              </span>
+            </div>
+
             <!-- OTel Resource 属性 -->
             <div class="side-panel__section">
               <div class="side-panel__section-title">
@@ -285,6 +320,39 @@
                 <div v-for="row in resourceRows" :key="row.key" class="resource-row">
                   <span class="resource-row__key">{{ row.key }}</span>
                   <span class="resource-row__val" :title="row.value">{{ row.value || '-' }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- SkyWalking 风格: 错误率环指标 (4 段梯度指示) -->
+            <div class="side-panel__section">
+              <div class="side-panel__section-title">
+                <el-icon><DataLine /></el-icon> 错误率环指标
+                <el-tag size="small" effect="plain" class="side-panel__section-sub">
+                  errorRate · OTel Metrics
+                </el-tag>
+              </div>
+              <div class="ring-indicator">
+                <div class="ring-indicator__bar">
+                  <div
+                      v-for="(seg, idx) in ringSegments"
+                      :key="idx"
+                      class="ring-indicator__seg"
+                      :class="{ 'is-active': errorRateBandIndex === idx }"
+                      :style="{ background: seg.color }"
+                  />
+                </div>
+                <div class="ring-indicator__legend">
+                  <div
+                      v-for="(seg, idx) in ringSegments"
+                      :key="`l-${idx}`"
+                      class="ring-indicator__legend-item"
+                      :class="{ 'is-active': errorRateBandIndex === idx }"
+                  >
+                    <span class="ring-indicator__dot" :style="{ background: seg.color }" />
+                    <span class="ring-indicator__label">{{ seg.label }}</span>
+                    <span class="ring-indicator__value">{{ seg.threshold }}</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -405,7 +473,7 @@
       </div>
     </div>
 
-    <!-- ============ 浮动图例 ============ -->
+    <!-- ============ 浮动图例 (SkyWalking 风格) ============ -->
     <div class="topology-legend">
       <div class="topology-legend__section">
         <div class="topology-legend__title">服务状态</div>
@@ -414,11 +482,74 @@
         <div class="topology-legend__item"><span class="legend-dot" style="background:var(--color-health-error)"></span>异常</div>
       </div>
       <div class="topology-legend__divider" />
+
+      <!-- SkyWalking 风格: 错误率环颜色梯度 (与节点外环 / 右侧面板联动) -->
+      <div class="topology-legend__section">
+        <div class="topology-legend__title">错误率环</div>
+        <div class="legend-gradient">
+          <div
+              v-for="(seg, idx) in ringSegments"
+              :key="`grad-${idx}`"
+              class="legend-gradient__seg"
+              :style="{ background: seg.color }"
+              :title="`${seg.label} · ${seg.threshold}`"
+          />
+        </div>
+        <div class="legend-gradient__axis">
+          <span>0%</span>
+          <span>low</span>
+          <span class="legend-gradient__axis-mid">中</span>
+          <span>high</span>
+          <span>› {{ ringThresholds?.danger || 5 }}%</span>
+        </div>
+      </div>
+      <div class="topology-legend__divider" />
+
+      <!-- SkyWalking 风格: OTel SpanKind + 方向说明 -->
       <div class="topology-legend__section">
         <div class="topology-legend__title">OTel SpanKind</div>
-        <div class="topology-legend__item"><span class="legend-line legend-line--server"></span> SERVER / CLIENT</div>
-        <div class="topology-legend__item"><span class="legend-line legend-line--producer"></span> PRODUCER (MQ)</div>
-        <div class="topology-legend__item"><span class="legend-line legend-line--internal"></span> INTERNAL</div>
+        <div class="topology-legend__item">
+          <span class="legend-arrow">
+            <span class="legend-arrow__src">CLIENT</span>
+            <span class="legend-arrow__line legend-arrow__line--server"></span>
+            <span class="legend-arrow__dst">SERVER</span>
+          </span>
+          <span>HTTP / RPC</span>
+        </div>
+        <div class="topology-legend__item">
+          <span class="legend-arrow">
+            <span class="legend-arrow__src">PRODUCER</span>
+            <span class="legend-arrow__line legend-arrow__line--producer"></span>
+            <span class="legend-arrow__dst">CONSUMER</span>
+          </span>
+          <span>MQ / 事件</span>
+        </div>
+        <div class="topology-legend__item">
+          <span class="legend-line legend-line--internal"></span>
+          <span>INTERNAL (进程内)</span>
+        </div>
+      </div>
+      <div class="topology-legend__divider" />
+
+      <!-- SkyWalking 风格: 跨 namespace 流量指示 -->
+      <div class="topology-legend__section">
+        <div class="topology-legend__title">流量指示</div>
+        <div class="topology-legend__item">
+          <span class="legend-flow">
+            <span class="legend-flow__pipe"></span>
+            <span class="legend-flow__dot"></span>
+            <span class="legend-flow__pipe"></span>
+          </span>
+          <span>同 namespace</span>
+        </div>
+        <div class="topology-legend__item">
+          <span class="legend-flow legend-flow--cross">
+            <span class="legend-flow__pipe"></span>
+            <span class="legend-flow__dot"></span>
+            <span class="legend-flow__pipe"></span>
+          </span>
+          <span>跨 namespace <el-tag size="small" type="warning" effect="plain" class="legend-flow__tag">{{ crossNamespaceEdges?.length || 0 }}</el-tag></span>
+        </div>
       </div>
     </div>
   </div>
@@ -477,6 +608,10 @@ import {
   getServiceNamespace,
   parseNodeId,
   isCrossNamespaceEdge,
+  resolveServiceIdentity,
+  ringColor,
+  RING_THRESHOLDS,
+  DEFAULT_NAMING_RULE,
 } from '@/constants/trace/topologyConstants';
 import { BACKEND_PRESETS } from '@/api/trace/otelAdapter';
 import { useOtelTopology } from '@/composables/useOtelTopology';
@@ -486,7 +621,16 @@ import {
   formatOtelTime as fmtOtelTime,
   formatRelative as fmtRelative,
   hexToRgba as hex2rgba,
-  throttle,
+  // SkyWalking booster 风格常量 (K8s service-map 对齐)
+  GROUP_PAD_X,
+  GROUP_PAD_TOP,
+  GROUP_PAD_BOTTOM,
+  GROUP_GAP_X,
+  NODE_R,
+  clusterRects,
+  buildBoosterResolver,
+  pickClusterKey,
+  ckeyEnc,
 } from '@/utils/topologyUtils';
 
 // ============== Props ==============
@@ -494,9 +638,29 @@ const props = defineProps({
   defaultSystemId:  { type: String, default: 'global' },
   defaultBackend:   { type: String, default: BACKEND_TYPE.MOCK },
   defaultTimeRange: { type: String, default: '5m' },
+  /**
+   * OTel 命名规则 (Naming Rule)
+   * - 传给 `resolveServiceIdentity` 用于拆分 `<group>::<base>` 格式的服务名
+   * - 默认 null (OFF), 仅作直通显示
+   * - SkyWalking 场景可传入: { mode: 'group-prefix', separator: '::', alias: 'namespace' }
+   *   这样服务名 `payment::gateway` 会显示为 "gateway" 并归类到 "payment" 集群
+   */
+  namingRule: {
+    type: Object,
+    default: () => DEFAULT_NAMING_RULE,
+  },
 });
 
 const emit = defineEmits(['system-change', 'node-click', 'refresh', 'view-traces', 'backend-change']);
+
+// ============== 命名规则与环颜色阈值 (OTel/SkyWalking 兼容) ==============
+// namingRule 用于 transformData 中按 group-prefix 拆分服务名.
+// 可由父组件 prop 传入, 未传时使用 DEFAULT_NAMING_RULE (OFF, 不拆分).
+const namingRule = computed(() => props.namingRule || DEFAULT_NAMING_RULE);
+// ringThresholds 决定节点外环的 4 段颜色梯度 (SkyWalking ringColor 移植).
+// 当前使用错误率 (errorRate %) 默认阈值 0.1/1/5, 与该项目的 serviceMap 体验一致.
+// 可由父组件传入 props.ringThresholds 覆盖.
+const ringThresholds = computed(() => RING_THRESHOLDS);
 
 // ============== 数据 (composable) ==============
 const {
@@ -535,12 +699,13 @@ const containerRef = ref(null);
 const graphInstance = shallowRef(null);
 const layoutType = ref(LAYOUT_TYPE.DAGRE);
 const selectedNode = ref(null);
+const selectedEdgeId = ref(null);   // SkyWalking 风格: 边也可以独立选中
 const panelVisible = ref(false);
 // 全屏模式: 点击工具栏"全屏"按钮后, 画布覆盖整个浏览器视口
 const isFullscreen = ref(false);
 // 布局切换中: 用于显示 loading 防误操作
 const layoutSwitching = ref(false);
-// 锁定节点位置: 开启后拖拽节点会被弹回原位, 防止误操作 (尤其是在 demo / 教学场景)
+// 锁定节点位置: 开启后禁止拖拽节点/combo (通过 drag-element 的 enable 回调实现)
 const lockPositions = ref(false);
 // 标记用户是否已手动拖动节点: 为 true 时, applyData() 仍会重算布局 (覆盖用户位置);
 //   可用于后续扩展"保留用户调整"功能 (例如仅在 system/backend 切换时保留).
@@ -548,8 +713,11 @@ const userMovedNodes = ref(false);
 
 // ============== 调优常量 (统一管理, 避免散落在各函数中的魔法数字) ==============
 // Combo (namespace 分组) 视觉与碰撞参数
-// 顺序: [top, right, bottom, left]
-const COMBO_PADDING              = [60, 56, 56, 56];
+// SkyWalking booster K8s service-map 对齐: combo padding 来自 booster 的 GROUP_PAD_*
+//   顺序: [top, right, bottom, left] — G6 5.x 接收数组语义
+//   - top/bottom  沿用 booster 的 GROUP_PAD_TOP(38) / GROUP_PAD_BOTTOM(28)
+//   - left/right  沿用 booster 的 GROUP_PAD_X(36), 留出 cluster chip 与节点呼吸空间
+const COMBO_PADDING              = [GROUP_PAD_TOP, 56, GROUP_PAD_BOTTOM, GROUP_PAD_X];
 const COMBO_COLLISION_GAP        = 100;   // 两个 combo 之间额外间距 (px)
 const COMBO_NODE_HALF            = 52;    // 节点碰撞半径 (含 label/icon 缓冲)
 const COMBO_BOX_MIN_HW           = 90;    // combo 半宽最小值
@@ -679,6 +847,29 @@ const isNamespaceHidden = (nsName) => {
   return v && v.size > 0 && !v.has(nsName);
 };
 
+// SkyWalking K8s service-map 对齐: 依据 OTel Resource 字段推导 namespace 来源
+//   1. k8s.namespace.name        → 'k8s'  (OTel semconv 1.27+, K8s 场景)
+//   2. service.namespace         → 'otel' (传统 OTel 语义)
+//   3. deployment.environment*   → 'env'  (兜底, 避免同环境服务被拆散)
+//   4. 默认                       → 'default'
+// 走前端 Service 列表而非 ServiceMap, 这样过滤后的 visible namespace 也能推导
+const nsSourceCache = computed(() => {
+  const m = new Map();
+  for (const s of filteredServices.value || []) {
+    const ns = getServiceNamespace(s);
+    if (!ns || m.has(ns)) continue;
+    const r = s.resource || {};
+    let source = 'default';
+    if (r[SEMRES.K8S_NAMESPACE_NAME])      source = 'k8s';
+    else if (r[SEMRES.SERVICE_NAMESPACE])  source = 'otel';
+    else if (r[SEMRES.DEPLOYMENT_ENV_NAME] || r[SEMRES.DEPLOYMENT_ENV]) source = 'env';
+    m.set(ns, source);
+  }
+  return m;
+});
+// 在模板中使用: nsSourceOf(nsName) => 'k8s' | 'otel' | 'env' | 'default'
+const nsSourceOf = (nsName) => nsSourceCache.value.get(nsName) || 'default';
+
 // chip 样式 (边框颜色由 namespace 决定, inactive 态用灰色)
 const chipStyle = (ns) => {
   const hidden = isNamespaceHidden(ns.name);
@@ -703,6 +894,29 @@ const relatedEdges = computed(() => {
     upstream:   edges.value.filter((e) => e.target === nodeId),
     downstream: edges.value.filter((e) => e.source === nodeId),
   };
+});
+
+// ============== 环指标 4 段颜色梯度 (SkyWalking 风格) ==============
+// ringSegments 在面板上呈现 4 段颜色条 + 图例, 与 RING_THRESHOLDS 联动.
+// errorRateBandIndex 根据当前 selectedNode 错误率动态点亮对应段.
+const ringSegments = computed(() => {
+  const t = ringThresholds.value;
+  return [
+    { color: '#52c41a', label: '正常',   threshold: `0 – ${t.ok}%`,       weight: 1 },
+    { color: '#faad14', label: '偏低压', threshold: `${t.ok} – ${t.warn}%`,   weight: 1 },
+    { color: '#fa8c16', label: '警告',   threshold: `${t.warn} – ${t.danger}%`, weight: 1 },
+    { color: '#f5222d', label: '异常',   threshold: `> ${t.danger}%`,        weight: 1 },
+  ];
+});
+
+const errorRateBandIndex = computed(() => {
+  const er = selectedNode.value?.metrics?.errorRate;
+  if (er == null) return -1;
+  const t = ringThresholds.value;
+  if (er > t.danger) return 3;
+  if (er > t.warn)   return 2;
+  if (er > t.ok)     return 1;
+  return 0;
 });
 
 // 视图记忆 (localStorage)
@@ -730,11 +944,30 @@ function saveViewMemory() {
 //           并携带 combo 字段, 指向 namespace 分组
 //   - combos: namespace 分组框, 虚线 + 背景色 + 顶部 pill 标签
 //   - edges: 跨 namespace 的边用橘色 + 较粗 + 虚点画, 在主视图区分
+//
+// SkyWalking K8s service-map 对齐 (K8s service topology 拓扑对齐):
+//   1. namespace 识别优先 k8s.namespace.name, 回退 service.namespace, 再回退 deployment.environment.
+//   2. namespace 来源记录在 combo.data.__source (K8s / OTel / env / default), 用于 UI 标识.
+//   3. combo chip 顶部按 alias + 来源前缀展示, K8s 来源在 UI 上加 "k8s" 前缀.
 const transformData = (svcList, edgeList, nsList = []) => {
   // 1) Namespace 分组 (combo)
-  // 防御性兜底: 如果后端没传 namespaces (老版适配器/中间件丢失),
+  // 防御性兑底: 如果后端没传 namespaces (老版适配器/中间件丢失),
   // 从 services 中反向聚合出 namespace 集合, 保证节点 combo 有归属,
-  // 避免节点变成 orphan 被 G6 丢弃不渲染
+  // 避免节点变成 orphan 被 G6 丢弃不渲染.
+  //
+  // 同时记录每个 namespace 的来源: K8s / OTel / env / default.
+  // 这个 map 会被 combos 与 nodes 共享, 以保证二者一致.
+  const nsSourceMap = new Map();
+  for (const s of svcList || []) {
+    const ns = getServiceNamespace(s);
+    if (!ns || nsSourceMap.has(ns)) continue;
+    const r = s.resource || {};
+    let source = 'default';
+    if (r[SEMRES.K8S_NAMESPACE_NAME])      source = 'k8s';
+    else if (r[SEMRES.SERVICE_NAMESPACE])  source = 'otel';
+    else if (r[SEMRES.DEPLOYMENT_ENV_NAME] || r[SEMRES.DEPLOYMENT_ENV]) source = 'env';
+    nsSourceMap.set(ns, source);
+  }
   let effectiveNsList = nsList;
   if (!effectiveNsList || effectiveNsList.length === 0) {
     const nsSet = new Set();
@@ -742,122 +975,279 @@ const transformData = (svcList, edgeList, nsList = []) => {
       const ns = getServiceNamespace(s);
       if (ns) nsSet.add(ns);
     }
-    effectiveNsList = Array.from(nsSet).map((name) => ({ name, label: name }));
+    effectiveNsList = Array.from(nsSet).map((name) => ({
+      name,
+      label: name,
+      source: nsSourceMap.get(name) || 'default',
+    }));
+  } else {
+    // 后端传了 nsList, 但 source 以后端为准; 后端未传时以前端识别为准.
+    effectiveNsList = effectiveNsList.map((ns) => ({
+      ...ns,
+      source: ns.source || nsSourceMap.get(ns.name) || 'default',
+    }));
   }
 
   const combos = effectiveNsList.map((ns) => {
     const color = ns.color || resolveNamespaceColor(ns.name);
+    // SkyWalking booster 风格: 顶部显示 "alias · value" chip
+    // alias 来自 namingRule.alias (默认 'namespace'), value 是 ns 名称
+    const alias = namingRule.value?.alias || 'namespace';
+    const nsLabel = ns.label || ns.name;
+    // SkyWalking K8s service-map 风格: K8s 来源加 "k8s" 前缀 chip, 便于区分
+    // OTel 与 K8s 命名空间 (两者实际都可能同名, 在 K8s 场景下应明确标注).
+    const isK8s = ns.source === 'k8s';
+    const sourceTag = isK8s ? 'k8s' : (ns.source === 'otel' ? 'otel' : (ns.source === 'env' ? 'env' : ''));
+    const chipText = sourceTag
+      ? `${alias} · ${sourceTag} · ${nsLabel}`
+      : `${alias} · ${nsLabel}`;
+    // chip 宽度估算: 14px padding + 4px/字符 (alias) + 4px/字符 (value) + 12px 中点
+    // 走近似估算, G6 5.x 不支持 width 自适应
+    const approxCharW = 6.5;
+    const chipWidth = Math.max(80, Math.round(14 + chipText.length * approxCharW + 18));
     return {
       id: buildComboId(ns.name),
       type: 'rect',
-      data: { name: ns.name, label: ns.label || ns.name, description: ns.description },
+      data: {
+        name: ns.name,
+        label: nsLabel,
+        description: ns.description,
+        alias,
+        source: ns.source,
+        isK8s,
+      },
       style: {
         // G6 5.x: 虚线边框 + 背景 + padding
         stroke: color,
         lineWidth: 1.5,
         lineDash: [6, 4],
-        fill: hexToRgba(color, 0.06),
+        fill: hexToRgba(color, 0.05),
         fillOpacity: 1,
-        radius: 16,
+        radius: 14,
         // 加大 padding: 给碰撞解决器留够推开空间, 并避免节点 (含 label/icon) 贴边
         padding: COMBO_PADDING,
+        // chip 显示在顶部, 以一个近似宽度的矩形 + 文字营造“alias · value”样式
+        // G6 5.x combo label 不支持嵌套, 这里采用 labelText 表达
         label: true,
-        labelText: `${ns.label || ns.name}`,
+        // 顶部 chip 文本: “namespace · shop”
+        labelText: chipText,
         labelFill: color,
-        labelFontSize: 13,
-        labelFontWeight: 600,
+        labelFontSize: 12,
+        labelFontWeight: 700,
         labelPlacement: 'top-left',
-        labelPadding: [0, 0, 0, 8],
-        labelBackground: false,
+        labelPadding: [-4, 0, 0, 14],   // 上偏 4px 让 chip 越出矩形边
+        labelBackground: true,
+        labelBackgroundFill: '#ffffff',
+        labelBackgroundRadius: 10,
+        labelBackgroundOpacity: 1,
         // Combo 可拖动
         draggable: true,
+        // 保留近似宽度提示 (G6 5.x 暂不直接生效, 仅供调试)
+        __chipWidth: chipWidth,
       },
     };
   });
 
   // 2) 服务节点
+  // SkyWalking booster 风格节点视觉:
+  //   - 外环 stroke = health color (粗细表示严重程度)
+  //   - 内圈 icon = 组件 logo
+  //   - label (节点下方) = name (主行) + "X.X ms" (次行, 表示 P99 latency)
+  //   - badges = ! (error/warning) 或健康计数
+  //   - halo = error 节点脉冲提示
+  //   - states = selected/dim/focus (供 G6 5.x setElementState 切换)
   const nodes = svcList.map((s) => {
     const status = s.health || SERVICE_HEALTH.UNKNOWN;
     const isError = status === SERVICE_HEALTH.ERROR;
     const isWarning = status === SERVICE_HEALTH.WARNING;
+    const isHealthy = status === SERVICE_HEALTH.HEALTHY;
     const borderColor = getBorderColor(s);
     const name = getServiceName(s);
     const namespace = getServiceNamespace(s);
+    const ident = resolveServiceIdentity(name, namingRule.value);
+    const displayName = ident.display || name;
     const latencyP99 = s.metrics?.latencyP99 || 0;
+    const errorRate = s.metrics?.errorRate || 0;
+    const rate = s.metrics?.rate || 0;
     const nodeId = buildNodeId(s);
+    // SkyWalking K8s service-map 对齐: 节点级 namespace source
+    //   - 用于侧边栏 chip "k8s · namespace · shop" 表达
+    //   - 与 combo.data.source 保持一致 (来自上方 nsSourceMap)
+    const resource = s.resource || {};
+    let nsSource = 'default';
+    if (resource[SEMRES.K8S_NAMESPACE_NAME])      nsSource = 'k8s';
+    else if (resource[SEMRES.SERVICE_NAMESPACE])  nsSource = 'otel';
+    else if (resource[SEMRES.DEPLOYMENT_ENV_NAME] || resource[SEMRES.DEPLOYMENT_ENV]) nsSource = 'env';
+    // SkyWalking 风格: errorRate 驱动 4 段环颜色, health 是粗粒度推导
+    const ringStroke = ringColor(errorRate, ringThresholds.value);
     return {
       id: nodeId,
       // 归属 namespace combo
       combo: buildComboId(namespace),
       data: {
         raw: s,
-        label: name,
+        label: displayName,
+        fullName: name,
         namespace,
+        // SkyWalking K8s 对齐: 节点携带 nsSource, 供侧边栏 / tooltip 识别 K8s 命名空间
+        nsSource,
+        isK8s: nsSource === 'k8s',
+        group: ident.group,
+        hasGroup: ident.hasGroup,
+        status,
+        rate,
+        errorRate,
+        latencyP99,
       },
       type: 'hexagon',
       style: {
         size: 64,
         fill: '#ffffff',
-        stroke: borderColor,
-        lineWidth: isError || isWarning ? 3 : 2.5,
+        // 外环: 4 段环颜色 (与 booster ringColor 一致)
+        stroke: ringStroke,
+        // error 虚线 + 加粗, warning 加粗实线, healthy 细实线
+        lineWidth: isError ? 3.5 : (isWarning ? 3 : 2.5),
+        lineDash: isError ? [4, 4] : undefined,
         // G6 5.x icon API: 使用平铺字段 iconSrc / iconWidth / iconHeight
-        // (之前的嵌套对象 { src, width, height } 在 5.x 中会被静默忽略,
-        //   因 getIconStyle 只读 iconText / iconSrc 这两个字段)
         icon: true,
         iconSrc: resolveLogo(s),
         iconWidth: 38,
         iconHeight: 38,
+        // label: 名称 (主行) + P99 延迟 (次行)
         label: true,
-        labelText: name + (latencyP99 ? `\n${latencyP99} MS` : ''),
+        labelText: `${displayName}\n${latencyP99} MS`,
         labelPlacement: 'bottom',
         labelFill: '#262626',
         labelFontSize: 11,
-        labelFontWeight: 500,
+        labelFontWeight: 600,
         labelBackground: false,
+        // 状态徽章: 错误/警告显示 !, 健康不显示
         badges: isError
-          ? [{ text: '!', fill: '#f5222d', fontSize: 10, fontWeight: 700, placement: 'top-right' }]
+          ? [{
+              text: '!',
+              fill: '#f5222d',
+              fontSize: 10,
+              fontWeight: 700,
+              placement: 'top-right',
+              stroke: '#ffffff',
+              lineWidth: 1.5,
+            }]
           : isWarning
-            ? [{ text: '!', fill: '#faad14', fontSize: 10, fontWeight: 700, placement: 'top-right' }]
+            ? [{
+                text: '!',
+                fill: '#faad14',
+                fontSize: 10,
+                fontWeight: 700,
+                placement: 'top-right',
+                stroke: '#ffffff',
+                lineWidth: 1.5,
+              }]
             : [],
+        // halo 脉冲: error 节点必现, warning 可选
         halo: isError,
         haloStroke: '#f5222d',
         haloLineWidth: 10,
         haloStrokeOpacity: 0.25,
-        // 异常节点虚线
-        lineDash: isError ? [4, 4] : undefined,
       },
+      // G6 5.x 状态样式 (SkyWalking selection focus)
+      // - selected: 当前选中, 提亮 + 提粗
+      // - focus:    相关子图节点, 保持高亮
+      // - dim:      不相关节点, 降低不透明度
+      states: [
+        {
+          name: 'selected',
+          style: {
+            lineWidth: 4,
+            halo: true,
+            haloStroke: '#1890ff',
+            haloLineWidth: 14,
+            haloStrokeOpacity: 0.4,
+          },
+        },
+        {
+          name: 'focus',
+          style: {
+            lineWidth: 3.5,
+          },
+        },
+        {
+          name: 'dim',
+          style: {
+            opacity: 0.18,
+          },
+        },
+      ],
     };
   });
 
   // 3) 边
+  // SkyWalking booster 风格:
+  //   - 跨 namespace 边用橘色 + 加粗 + 点划线, 视觉突出
+  //   - 所有边加 `is-flow` class 走 CSS dash 动画 (3s 流动)
+  //   - 选中的边后续会由 `applyFocusHighlight()` 改粗 + 提亮
+  //   - MQ/PRODUCER 边保留黄色 (语义) + 黄色 + 双倍粗
+  //   - label 显示 "X.X RPM" + "X.X MS" 组合
   const edges = edgeList.map((e, idx) => {
     const style = SPAN_KIND_EDGE_STYLE[e.spanKind] || SPAN_KIND_EDGE_STYLE[SPAN_KIND.SERVER];
     const isCross = isCrossNamespaceEdge(e);
+    const isProducer = e.spanKind === SPAN_KIND.PRODUCER || e.spanKind === SPAN_KIND.CONSUMER;
     // 跨 namespace 边用橘色 + 加粗 + 点划线, 视觉突出
     const stroke = isCross ? '#fa8c16' : style.color;
-    const lineWidth = isCross ? 2.2 : 2;
+    const lineWidth = isCross ? 2.4 : (isProducer ? 2.2 : 1.8);
     const dash = isCross ? [8, 4] : style.dash;
+    // 双向检测: 同 A<->B 对反向边存在时, 后续在 runLayout 中可附加曲线
+    const labelParts = [];
+    if (e.metrics?.rate != null) labelParts.push(`${formatRate(e.metrics.rate)}`);
+    if (e.metrics?.latencyP99) labelParts.push(`${e.metrics.latencyP99}ms`);
+    const labelText = labelParts.join(' · ');
     return {
       id: e.id || `edge-${e.source}-${e.target}-${idx}`,
       source: e.source,
       target: e.target,
       type: 'line',
-      data: { raw: e, isCrossNamespace: isCross },
+      data: { raw: e, isCrossNamespace: isCross, isProducer },
       style: {
         stroke,
         lineWidth,
         endArrow: style.arrow,
         endArrowSize: isCross ? 10 : 8,
         lineDash: dash,
-        labelText: e.metrics?.rate != null ? `${e.metrics.rate} RPM` : '',
-        labelFill: isCross ? '#fa8c16' : '#595959',
-        labelFontSize: 11,
-        labelFontWeight: isCross ? 600 : 500,
+        // 流量提示: 默认采用 booster 风格的暗化, 流量由 label 表达
+        opacity: 0.78,
+        labelText,
+        labelFill: isCross ? '#fa8c16' : (isProducer ? '#faad14' : '#595959'),
+        labelFontSize: 10,
+        labelFontWeight: isCross || isProducer ? 600 : 500,
         labelBackground: true,
         labelBackgroundFill: '#ffffff',
-        labelBackgroundRadius: 4,
-        labelPadding: [2, 6],
+        labelBackgroundRadius: 3,
+        labelPadding: [1, 4],
       },
+      // G6 5.x 边状态 (SkyWalking selection focus)
+      states: [
+        {
+          name: 'selected',
+          style: {
+            lineWidth: (lineWidth || 2) + 1.5,
+            opacity: 1,
+            shadowColor: '#1890ff',
+            shadowBlur: 8,
+          },
+        },
+        {
+          name: 'focus',
+          style: {
+            lineWidth: (lineWidth || 2) + 0.6,
+            opacity: 0.95,
+          },
+        },
+        {
+          name: 'dim',
+          style: {
+            opacity: 0.15,
+          },
+        },
+      ],
     };
   });
 
@@ -877,6 +1267,108 @@ const transformData = (svcList, edgeList, nsList = []) => {
 const closePanel = () => {
   panelVisible.value = false;
   setTimeout(() => { selectedNode.value = null; }, 300);
+  // 同时清除聚焦状态
+  clearFocusHighlight();
+};
+
+/**
+ * 清除所有节点/边的聚焦状态
+ * 在 closePanel 与新数据加载后调用, 避免旧聚焦态透到新图.
+ */
+const clearFocusHighlight = () => {
+  const graph = graphInstance.value;
+  if (!graph) return;
+  try {
+    const nodeIds = (graph.getNodeData && graph.getNodeData()) || [];
+    const edgeIds = (graph.getEdgeData && graph.getEdgeData()) || [];
+    for (const n of nodeIds) {
+      try { graph.setElementState(n.id, []); } catch {}
+    }
+    for (const e of edgeIds) {
+      try { graph.setElementState(e.id, []); } catch {}
+    }
+  } catch (err) {
+    console.debug('[TopologyChart] clearFocusHighlight 失败:', err);
+  }
+};
+
+/**
+ * SkyWalking booster 风格: 选中节点/边后, 高亮相关子图, 其他暗化.
+ * 计算逻辑 (与 LayerServiceMapView.hasReverse/highlightedNodeIds 一致):
+ *   - 选中节点: 节点 + 上下游 + 连接边高亮 (focus), 其余 dim
+ *   - 选中边:   边 + 两端节点高亮 (focus), 其余 dim
+ *   - 无选择:   全部高亮 (无 dim)
+ *   - 选中节点 + 边: 取并集
+ *
+ * 实现: G6 5.x setElementState(id, ['focus' | 'dim' | 'selected' | ...])
+ */
+const applyFocusHighlight = (graph = graphInstance.value) => {
+  if (!graph) return;
+  const nodeIds = (graph.getNodeData && graph.getNodeData()) || [];
+  const edgeIds = (graph.getEdgeData && graph.getEdgeData()) || [];
+  if (nodeIds.length === 0) return;
+
+  // 1. 计算高亮集合
+  const focusNodeSet = new Set();
+  const focusEdgeSet = new Set();
+
+  if (selectedNode.value) {
+    const sid = buildNodeId(selectedNode.value);
+    if (sid) focusNodeSet.add(sid);
+    for (const e of edgeIds) {
+      if (!e || !e.source || !e.target) continue;
+      if (e.source === sid) {
+        focusNodeSet.add(e.target);
+        focusEdgeSet.add(e.id);
+      }
+      if (e.target === sid) {
+        focusNodeSet.add(e.source);
+        focusEdgeSet.add(e.id);
+      }
+    }
+  }
+  if (selectedEdgeId.value) {
+    focusEdgeSet.add(selectedEdgeId.value);
+    const e = edgeIds.find((x) => x.id === selectedEdgeId.value);
+    if (e) {
+      focusNodeSet.add(e.source);
+      focusNodeSet.add(e.target);
+    }
+  }
+
+  const hasFocus = focusNodeSet.size > 0 || focusEdgeSet.size > 0;
+
+  // 2. 应用 state
+  for (const n of nodeIds) {
+    if (!n || !n.id) continue;
+    const states = [];
+    if (selectedNode.value && n.id === buildNodeId(selectedNode.value)) {
+      states.push('selected');
+    }
+    if (hasFocus) {
+      if (focusNodeSet.has(n.id)) {
+        states.push('focus');
+      } else {
+        states.push('dim');
+      }
+    }
+    try { graph.setElementState(n.id, states); } catch {}
+  }
+  for (const e of edgeIds) {
+    if (!e || !e.id) continue;
+    const states = [];
+    if (selectedEdgeId.value && e.id === selectedEdgeId.value) {
+      states.push('selected');
+    }
+    if (hasFocus) {
+      if (focusEdgeSet.has(e.id)) {
+        states.push('focus');
+      } else {
+        states.push('dim');
+      }
+    }
+    try { graph.setElementState(e.id, states); } catch {}
+  }
 };
 
 const handleZoomIn = () => graphInstance.value?.zoomBy(1.2);
@@ -1416,6 +1908,13 @@ const applyData = async () => {
   // 数据变化 (system / 搜索 / 筛选) 一定全量重计算布局, runLayout 内含 fitView + 动画.
   await runLayout(graph, layoutType.value);
   userMovedNodes.value = false;
+  // 数据变更后重置选择 + 聚焦, 避免旧选中态透到新图
+  selectedEdgeId.value = null;
+  // selectedNode 保留, 用户切换系统时通常希望保留上下文; 仅清聚焦
+  requestAnimationFrame(() => {
+    if (selectedNode.value) applyFocusHighlight(graph);
+    else clearFocusHighlight();
+  });
 };
 
 // ============== 初始化图表 ==============
@@ -1473,9 +1972,29 @@ const initGraph = () => {
       behaviors: [
         'zoom-canvas',
         'drag-canvas',
-        'drag-element',
-        'drag-combo',           // 拖动整个 namespace 分组
-        'collapse-expand-combo', // 点击 combo 标题折叠/展开
+        {
+          // drag-element 同时处理 node 和 combo 拖拽 (G6 5.x enableElements=['node','combo'])
+          // enable 回调替代 lockPositions 逐帧回拉: 返回 false 时 G6 不触发拖拽
+          type: 'drag-element',
+          enable: (event) => {
+            if (lockPositions.value) return false;
+            return ['node', 'combo'].includes(event.targetType);
+          },
+          dropEffect: 'move',   // 'move' = 拖拽时自动更新 combo bounding box
+          onFinish: () => {
+            // 拖拽结束后统一做全量碰撞解算 (combo 不重叠 + 节点不重叠)
+            // graph 是闭包变量, 拖拽结束时已就绪
+            requestAnimationFrame(() => {
+              try {
+                resolveComboCollisions(graph);
+                resolveNodeCollisions(graph);
+              } catch (err) {
+                console.debug('[TopologyChart] drag onFinish 解算失败:', err);
+              }
+            });
+          },
+        },
+        'collapse-expand',     // 点击 combo 标题折叠/展开 (G6 5.x 名称)
       ],
     }));
   } catch (err) {
@@ -1491,8 +2010,11 @@ const initGraph = () => {
     const svc = serviceMap.value.get(id);
     if (!svc) return;
     selectedNode.value = svc;
+    selectedEdgeId.value = null;   // 切换到节点选择, 清除边选择
     panelVisible.value = true;
     emit('node-click', { service: svc, timeRange: timeRange.value });
+    // 触发 SkyWalking 风格 selection focus
+    requestAnimationFrame(() => applyFocusHighlight(graph));
   });
 
   // 鼠标进入节点: 变手型, 提示可点击
@@ -1507,107 +2029,44 @@ const initGraph = () => {
     if (canvas && typeof canvas.setCursor === 'function') canvas.setCursor('default');
   });
 
-  // 拖拽节点开始: 若 lockPositions 开启, 锁定当前节点位置不允许拖动
-  // 实现方式: 在 drag 阶段持续读原始位置回补, 避免误动. G6 的 drag-element
-  //   没有 "draggable: false" 的运行时开关, 采用这种反作用力模式更可靠.
-  graph.on('node:dragstart', (event) => {
-    if (!lockPositions.value) return;
-    try {
-      const id = event?.target?.id;
-      if (!id) return;
-      // 记录原始位置; drag 过程中会逐帧调用 node:drag 回拉.
-      const pos = graph.getElementPosition(id);
-      if (pos) graph.setElementPosition(id, pos);
-    } catch (err) {
-      console.debug('[TopologyChart] node:dragstart 锁定失败:', err);
-    }
-  });
-
-  // 拖拽节点中:
-  //   - 锁定模式下逐帧回拉节点到原始位置, 视觉上完全锁定
-  //   - 非锁定模式下节流调用实时约束 (碰撞 + 边界), 避免拖拽过程中节点互相重叠
-  //     或被拖出画布, 拖拽结束后再跑一次全量解算
-  const onNodeDrag = throttle((event) => {
-    const id = event?.target?.id;
-    if (!id) return;
-    try {
-      if (lockPositions.value) {
-        // 锁定模式: 回拉节点到原位
-        const pos = graph.getElementPosition(id);
-        if (pos) graph.setElementPosition(id, [pos[0], pos[1]]);
-        return;
-      }
-      // 非锁定模式: 节流版实时碰撞约束 + 边界限制
-      const adj = sumAdjustments(
-          constrainNodeDuringDrag(graph, id),
-          clampNodeToBoundary(graph, id),
-      );
-      if (Math.abs(adj[0]) < COLLISION_EPS && Math.abs(adj[1]) < COLLISION_EPS) return;
-      safeTranslateBatch(graph, { [id]: adj });
-    } catch (err) {
-      console.debug('[TopologyChart] node:drag 约束失败:', err);
-    }
-  }, DRAG_COLLISION_THROTTLE_MS);
-  graph.on('node:drag', onNodeDrag);
-
-  // 拖拽节点结束: 全局重平衡 (修复与其他节点 / combo 的重叠)
+  // 拖拽节点结束: 标记用户已手动移动
+  // 碰撞解算由 drag-element 的 onFinish 回调统一处理 (避免与 G6 拖拽冲突)
   graph.on('node:dragend', () => {
     userMovedNodes.value = true;
-    requestAnimationFrame(() => {
-      try {
-        resolveComboCollisions(graph);
-        resolveNodeCollisions(graph);
-      } catch (err) {
-        console.debug('[TopologyChart] node:dragend 解算失败:', err);
-      }
-    });
   });
 
-  // 边点击
+  // 边点击 - SkyWalking 风格: 边可独立选中, 高亮两端节点
   graph.on('edge:click', (event) => {
     const id = event.target.id;
     const raw = event.target.data?.raw;
     if (!raw) return;
-    console.info('[TopologyChart] edge clicked:', id, raw);
-  });
-
-  // 画布点击关闭面板
-  graph.on('canvas:click', () => closePanel());
-
-  // ===== namespace 分组不重叠约束 =====
-  // 拖拽组合中: G6 已应用 (event.dx, event.dy), 我们检查当前位置是否重叠,
-  //   若重叠, 调用 constrainComboDrag 算出需要补偿的位移并应用之.
-  // 注意: translateElementBy 只动 combo 本身, 不会带动子节点, 所以
-  //   必须把 combo 内的子节点一并按同一 offset translate.
-  graph.on('combo:drag', (event) => {
-    try {
-      const target = event && event.target;
-      if (!target || !target.id) return;
-      const id = target.id;
-      const adj = constrainComboDrag(graph, id);
-      if (adj[0] === 0 && adj[1] === 0) return;
-      // 收集 combo 内的子节点, 一起 translate
-      const children = (graph.getChildrenData && graph.getChildrenData(id)) || [];
-      const nodeIds = children.map((c) => c.id).filter((nid) => graph.hasNode && graph.hasNode(nid));
-      const batch = { [id]: adj };
-      for (const nid of nodeIds) batch[nid] = adj;
-      safeTranslateBatch(graph, batch);
-    } catch (err) {
-      console.debug('[TopologyChart] combo:drag 约束失败:', err);
-    }
-  });
-
-  // 拖拽结束: 再跑一次全局碰撞解算, 确保任何残留重叠被推开
-  graph.on('combo:dragend', () => {
-    requestAnimationFrame(() => {
-      try {
-        resolveComboCollisions(graph);
-        resolveNodeCollisions(graph);
-      } catch (err) {
-        console.debug('[TopologyChart] combo:dragend 解算失败:', err);
+    // 切换选择: 再次点击同一条边取消, 点击其他边切换
+    if (selectedEdgeId.value === id) {
+      selectedEdgeId.value = null;
+      selectedNode.value = null;
+    } else {
+      selectedEdgeId.value = id;
+      // 同步选中该边的源/目标节点之一 (用 source 为主)
+      const src = serviceMap.value.get(raw.source);
+      if (src) {
+        selectedNode.value = src;
+        panelVisible.value = true;
       }
-    });
+    }
+    console.info('[TopologyChart] edge clicked:', id, raw);
+    requestAnimationFrame(() => applyFocusHighlight(graph));
   });
+
+  // 画布点击取消选择
+  graph.on('canvas:click', () => {
+    selectedNode.value = null;
+    selectedEdgeId.value = null;
+    closePanel();
+    requestAnimationFrame(() => applyFocusHighlight(graph));
+  });
+
+  // combo 拖拽的碰撞解算统一由 drag-element 的 onFinish 回调处理
+  // (combo 拖拽也是 drag-element 触发的, onFinish 会对 node + combo 一起解算)
 
   graph.once('afterrender', () => {
     // 首屏渲染后立刻做一次碰撞解算, 避免部分布局器下初始重叠
@@ -1937,11 +2396,127 @@ defineExpose({
   margin-bottom: 10px;
   display: flex; align-items: center; gap: 8px;
 }
+/* 区块标题右侧的副标签 (例如: errorRate · OTel Metrics) */
+.side-panel__section-sub {
+  margin-left: 4px;
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--color-disabled-soft);
+}
 .side-panel__empty {
   font-size: 12px; color: var(--color-disabled-soft); padding: 6px 0;
 }
 .side-panel__actions {
   display: flex; gap: 8px; flex-wrap: wrap;
+}
+
+/* ============== SkyWalking 风格: 命名规则展示 ============== */
+/* 当 service.name 含 `<group>::<base>` 时, 在面板头部下方展示
+   "<alias> · <group> · <base>" 形式, 与 namespace chips 风格保持一致. */
+.side-panel__naming {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 14px;
+  background: linear-gradient(135deg, #fafbff 0%, #f0f5ff 100%);
+  border: 1px solid #e8eaff;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.side-panel__naming-tag {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.side-panel__naming-value {
+  color: #722ed1;
+  font-weight: 600;
+}
+.side-panel__naming-sep {
+  color: var(--color-disabled);
+  font-weight: 400;
+  margin: 0 -2px;
+}
+.side-panel__naming-base {
+  color: #262626;
+  font-weight: 600;
+}
+
+/* ============== SkyWalking 风格: 错误率环指标 (4 段颜色条 + 图例) ============== */
+.ring-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, #fafbff 0%, #f5f7fa 100%);
+  border: 1px solid #e8eaff;
+  border-radius: 8px;
+}
+.ring-indicator__bar {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(15, 33, 68, 0.08);
+  background: rgba(0, 0, 0, 0.04);
+}
+.ring-indicator__seg {
+  flex: 1;
+  height: 100%;
+  transition: flex 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+  position: relative;
+  opacity: 0.45;
+  filter: saturate(0.65);
+}
+.ring-indicator__seg.is-active {
+  flex: 1.6;
+  opacity: 1;
+  filter: saturate(1.2);
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 8px 0 currentColor;
+  z-index: 1;
+}
+.ring-indicator__legend {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px 14px;
+}
+.ring-indicator__legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--color-disabled-soft);
+  transition: color 0.2s ease, font-weight 0.2s ease;
+}
+.ring-indicator__legend-item.is-active {
+  color: #262626;
+  font-weight: 600;
+}
+.ring-indicator__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+.ring-indicator__legend-item.is-active .ring-indicator__dot {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 1), 0 0 0 3px currentColor;
+  transform: scale(1.15);
+}
+.ring-indicator__label {
+  font-weight: 500;
+}
+.ring-indicator__value {
+  margin-left: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--color-disabled);
 }
 
 .resource-table {
@@ -2078,6 +2653,123 @@ defineExpose({
 .legend-line--producer { border-top: 2px dashed var(--color-health-warning); }
 .legend-line--internal { border-top: 2px dotted #d9d9d9; }
 
+/* ============== 错误率环颜色梯度 (4 段) ============== */
+.legend-gradient {
+  display: flex;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(15, 33, 68, 0.1);
+  margin: 4px 0 6px;
+}
+.legend-gradient__seg {
+  flex: 1;
+  height: 100%;
+  transition: transform 0.2s ease;
+}
+.legend-gradient__seg:hover { transform: scaleY(1.5); }
+.legend-gradient__axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: var(--color-disabled-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.legend-gradient__axis-mid {
+  color: #faad14;
+  font-weight: 600;
+}
+
+/* ============== SpanKind 方向箭头说明 (CLIENT→SERVER / PRODUCER→CONSUMER) ============== */
+.legend-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--color-disabled-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  min-width: 110px;
+  flex-shrink: 0;
+}
+.legend-arrow__src,
+.legend-arrow__dst {
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+.legend-arrow__src { color: #5b8ff9; }
+.legend-arrow__dst { color: #5b8ff9; }
+.legend-arrow__line {
+  display: inline-block;
+  width: 24px;
+  height: 0;
+  position: relative;
+  flex-shrink: 0;
+}
+.legend-arrow__line--server {
+  border-top: 2px solid #5b8ff9;
+}
+.legend-arrow__line--server::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: -4px;
+  width: 0;
+  height: 0;
+  border-left: 5px solid #5b8ff9;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+}
+.legend-arrow__line--producer {
+  border-top: 2px dashed var(--color-health-warning);
+}
+.legend-arrow__line--producer + .legend-arrow__dst,
+.legend-arrow:has(.legend-arrow__line--producer) .legend-arrow__src,
+.legend-arrow:has(.legend-arrow__line--producer) .legend-arrow__dst {
+  color: var(--color-health-warning);
+}
+
+/* ============== 跨 namespace 流量指示 (静态示意) ============== */
+.legend-flow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  width: 28px;
+  flex-shrink: 0;
+  position: relative;
+}
+.legend-flow__pipe {
+  flex: 1;
+  height: 2px;
+  background: #5b8ff9;
+  border-radius: 1px;
+}
+.legend-flow__dot {
+  width: 6px;
+  height: 6px;
+  background: #5b8ff9;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 2px rgba(91, 143, 249, 0.18);
+}
+.legend-flow--cross .legend-flow__pipe {
+  background: #fa8c16;
+  background-image: linear-gradient(90deg, #fa8c16 50%, transparent 50%);
+  background-size: 6px 2px;
+  background-repeat: repeat-x;
+}
+.legend-flow--cross .legend-flow__dot {
+  background: #fa8c16;
+  box-shadow: 0 0 0 2px rgba(250, 140, 22, 0.22);
+}
+.legend-flow__tag {
+  margin-left: 6px;
+  transform: scale(0.9);
+  transform-origin: left center;
+}
+
 /* ============== 异常节点脉冲动画 (G6 lineDash 配合) ============== */
 @keyframes pulse-error {
   0%, 100% { opacity: 1; }
@@ -2176,6 +2868,28 @@ defineExpose({
 .ns-chip__alert--error   { background: var(--color-health-error); }
 .ns-chip__alert--warning { background: var(--color-health-warning); }
 
+/* ============== SkyWalking K8s service-map 对齐: K8s namespace 视觉增强 ============== */
+/* K8s 来源的 namespace chip 加小徽标 + 柔和绿色边框背景, 视觉上突出 “这是 K8s 命名空间” */
+.ns-chip__k8s {
+  height: 16px !important;
+  line-height: 14px !important;
+  padding: 0 5px !important;
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.3px;
+  margin-right: -2px;
+  border-radius: 5px !important;
+}
+.ns-chip--k8s {
+  /* K8s 来源: 柔和绿色描边 (与 type=success 对齐), 与普通 namespace 区分 */
+  border-color: #52c41a !important;
+  background: linear-gradient(135deg, #ffffff 0%, #f6ffed 100%) !important;
+}
+.ns-chip--k8s.ns-chip--inactive {
+  background: #fafafa !important;
+  opacity: 0.55;
+}
+
 /* ============== G6 Combo (namespace 分组框) 增强样式 ============== */
 /* G6 5.x 默认 combo 内 label 控件。 这里重点加强 label 背景与定位 */
 .topology-canvas :deep(.g6-combo-rect) {
@@ -2185,13 +2899,13 @@ defineExpose({
   font-weight: 600 !important;
 }
 
-/* 跨命名空间边动画 (加强点画线动画效果) */
-@keyframes dash-flow {
-  to { stroke-dashoffset: -24; }
-}
-.topology-canvas :deep(.g6-edge.is-cross-namespace) {
-  animation: dash-flow 1.5s linear infinite;
-}
+/* ============== SkyWalking booster 风格: 边状态与聚焦 ==============
+   G6 5.x 默认是 canvas 渲染, CSS 动画对 canvas 路径无效.
+   这里采用 G6 5.x 原生 states 机制实现聚焦高亮:
+   - transformData 中为每个 node/edge 定义 state 样式
+   - applyFocusHighlight() 根据 selectedNode/selectedEdge 调用 setElementState 切换
+   - 选中节点显示 halo 脉冲动画 (G6 5.x halo 字段原生支持)
+   - 跨 namespace 边保留虚线 + 加粗 (静态), 不依赖 CSS 动画 */
 
 /* ============== 全屏模式 ==============
    工具栏按钮点击后, 容器升级为 fixed 覆盖全屏;

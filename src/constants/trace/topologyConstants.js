@@ -8,7 +8,12 @@
  *
  * 本文件只放静态常量/枚举/映射, 不放任何运行时数据或方法
  * (工具方法统一放到 topologyUtils.js, 避免常量被业务污染)
+ *
+ * 依赖关系:
+ *   - topologyUtils.js (无外部依赖, 纯函数)
+ *   - topologyConstants.js  →  topologyUtils.js  (单向引用, 不形成循环)
  */
+import { pickClusterKey } from '@/utils/topologyUtils';
 
 // ============== 1. OpenTelemetry SpanKind ==============
 // 数值与 otel proto 定义保持一致
@@ -387,8 +392,45 @@ export function resolveNamespaceColor(namespace) {
 const NS_SEP = '@';
 const UNKNOWN_NS = 'default';
 
+/**
+ * 提取服务所在 namespace / cluster key (SkyWalking K8s service-map 对齐).
+ * 优先级:
+ *   1. k8s.namespace.name       (OTel semconv 1.27+, K8s 场景)
+ *   2. service.namespace        (传统 OTel 语义)
+ *   3. deployment.environment(.name)  (兜底, 避免无 namespace 时所有节点归入同一 cluster)
+ *   4. 默认值: 'default'        (SkyWalking 一致, 避免 null 干扰 clusterRects / BFS 排序)
+ *
+ * 与 pickClusterKey() 的区别: 本函数多一层 `getServiceName()` 调用以兼容历史签名,
+ *   且固定返回值不会是 null (保证下游 buildNodeId / buildComboId / isCrossNamespaceEdge 等
+ *   不会因为 null 导致 Map key 异常).
+ *
+ * @param {object|null|undefined} service OTel 服务对象 (含 resource)
+ * @returns {string} namespace 名称 (恒为非空字符串)
+ */
 export function getServiceNamespace(service) {
-  return service?.resource?.[SEMRES.SERVICE_NAMESPACE] || UNKNOWN_NS;
+  if (!service) return UNKNOWN_NS;
+  const resource = service.resource || {};
+  // 1. 优先 K8s namespace (SkyWalking booster K8s service-map 关键)
+  const k8s = resource[SEMRES.K8S_NAMESPACE_NAME];
+  if (k8s) return String(k8s);
+  // 2. OTel service.namespace
+  const svc = resource[SEMRES.SERVICE_NAMESPACE];
+  if (svc) return String(svc);
+  // 3. 部署环境 (按 pickClusterKey 一致, 避免同环境服务被拆散)
+  const env = resource[SEMRES.DEPLOYMENT_ENV_NAME] || resource[SEMRES.DEPLOYMENT_ENV];
+  if (env) return String(env);
+  // 4. 默认: 'default'
+  return UNKNOWN_NS;
+}
+
+/**
+ * 仅返回 cluster key (可为 null), 用于 booster BFS 聚类.
+ *   - 不会强制默认值, 保留 null 以便 clusterRects 不渲染未聚类节点
+ *   - 与 pickClusterKey() 完全等价, 此处 re-export 仅为了在该文件中调用方便
+ */
+export function getServiceClusterKey(service) {
+  if (!service) return null;
+  return pickClusterKey(getServiceName(service), service.resource);
 }
 
 export function getServiceName(service) {
@@ -573,4 +615,154 @@ export function deriveEffectiveStatus(span, opts = {}) {
   }
   // 5. 默认
   return EFFECTIVE_STATUS.NORMAL;
+}
+
+// ============================================================
+// 20. OTel 服务命名规则 (Naming Rule)
+// ============================================================
+// 参考 Apache SkyWalking OAP 的命名规则: service.name 可以采用
+//   `<group>::<base>` 格式, 其中:
+//     - group: 业务/团队/集群等分组 (例如 kubernetes namespace / mesh group)
+//     - base:  实际服务名
+// 解析后的 display 字段是 UI 显示的"短名", group 字段可用于集群分组.
+//
+// 启用条件 (按顺序, 命中即停):
+//   1. 当显式配置了 namingRule.mode='group-prefix' 且 name 包含 '::' 时
+//   2. 当显式配置了 namingRule.separator (默认 '::') 且 name 包含该分隔符时
+//   3. 当显式配置了 namingRule.pattern (正则) 且匹配时
+//   4. 默认关闭: 只有显式开启 namingRule.mode 才解析, 避免误伤普通服务名
+//
+// UI 用法:
+//   - 节点主标签: identity(name).display  (短名 base)
+//   - 集群分组:   identity(name).group    (用于 clusterBuckets)
+//   - 详情面板:   同时显示 group + base (可选)
+export const NAMING_MODE = Object.freeze({
+  OFF:          'off',          // 不解析, 整个字符串作为 display
+  GROUP_PREFIX: 'group-prefix', // `<group>::<base>` 格式
+  PATTERN:      'pattern',      // 自定义正则
+});
+
+export const DEFAULT_NAMING_RULE = Object.freeze({
+  mode:      NAMING_MODE.OFF,
+  separator: '::',
+  pattern:   null,           // 仅 mode='pattern' 时使用
+  alias:     null,           // 集群 chip 的标签别名 (如 'namespace')
+});
+
+/**
+ * 解析单个服务名, 返回 { raw, display, group, hasGroup }
+ *   - raw:      原始字符串
+ *   - display:  UI 显示名 (base 部分, 或 raw)
+ *   - group:    集群分组名 (无 group 时为 null)
+ *   - hasGroup: 是否包含 group 前缀
+ *
+ * @param {string} name 服务名
+ * @param {object} [rule] 命名规则配置
+ * @returns {{raw:string, display:string, group:string|null, hasGroup:boolean}}
+ */
+export function resolveServiceIdentity(name, rule = null) {
+  const raw = name == null ? '' : String(name);
+  const r = rule || DEFAULT_NAMING_RULE;
+  if (!raw) return { raw, display: '', group: null, hasGroup: false };
+
+  // 模式 1: <group>::<base> (默认分隔符或自定义)
+  if (r.mode === NAMING_MODE.GROUP_PREFIX || (!r.mode && r.separator)) {
+    const sep = r.separator || '::';
+    const idx = raw.lastIndexOf(sep);
+    if (idx > 0 && idx < raw.length - sep.length) {
+      return {
+        raw,
+        display: raw.substring(idx + sep.length),
+        group:   raw.substring(0, idx),
+        hasGroup: true,
+      };
+    }
+    return { raw, display: raw, group: null, hasGroup: false };
+  }
+
+  // 模式 2: 自定义正则
+  if (r.mode === NAMING_MODE.PATTERN && r.pattern) {
+    try {
+      const re = r.pattern instanceof RegExp ? r.pattern : new RegExp(r.pattern);
+      const m = re.exec(raw);
+      if (m && m.groups) {
+        return {
+          raw,
+          display: m.groups.base || m.groups.display || raw,
+          group:   m.groups.group || null,
+          hasGroup: Boolean(m.groups.group),
+        };
+      }
+    } catch (err) {
+      // 正则非法时退化为 OFF
+      console.debug('[resolveServiceIdentity] 命名规则正则非法, 已退化:', err);
+    }
+    return { raw, display: raw, group: null, hasGroup: false };
+  }
+
+  // OFF 或未配置: 整名作为 display, 无 group
+  return { raw, display: raw, group: null, hasGroup: false };
+}
+
+/**
+ * 批量解析: 从一组服务中聚合 group → services
+ * @param {Array<{resource?:object,name?:string}>} services
+ * @param {object} rule
+ * @returns {Map<string, Array>} group -> services
+ */
+export function groupServicesByNaming(services, rule = null) {
+  const m = new Map();
+  if (!services) return m;
+  for (const s of services) {
+    const name = getServiceName(s);
+    const ident = resolveServiceIdentity(name, rule);
+    const g = ident.group || UNKNOWN_NS;
+    if (!m.has(g)) m.set(g, []);
+    m.get(g).push(s);
+  }
+  return m;
+}
+
+// ============================================================
+// 21. UI 派生健康度的环颜色 (SkyWalking ringColor 移植)
+// ============================================================
+// 用于节点外环的 4 段颜色梯度: ok / mid / warn / err
+// 与 HEALTH_COLORS 不同的是, 这里使用一致的 4 段绿黄橙红,
+// 而非只区分 healthy/warning/error 三态.
+//
+// 默认阈值 (errorRate %): 0.1 / 1 / 5
+// 可由调用方通过 thresholds 覆盖 (SkyWalking 的 ringDef.thresholds)
+export const RING_THRESHOLDS = Object.freeze({
+  ok:     0.1,
+  warn:   1,
+  danger: 5,
+});
+
+/**
+ * 根据 ring metric 值 + 阈值返回 4 段色.
+ * 若 value=null/undefined, 返回默认中性色.
+ *
+ * @param {number|null|undefined} value
+ * @param {object} [opts]
+ * @param {number} [opts.ok=0.1]     健康阈值
+ * @param {number} [opts.warn=1]     警告阈值
+ * @param {number} [opts.danger=5]   异常阈值
+ * @param {boolean} [opts.invertHealth=false] SLA/Apdex 风格 (值越高越健康)
+ * @param {number} [opts.invertBase=100] invertHealth 时的"满分"
+ * @returns {string} HEX 颜色
+ */
+export function ringColor(value, opts = {}) {
+  const ok     = opts.ok     ?? RING_THRESHOLDS.ok;
+  const warn   = opts.warn   ?? RING_THRESHOLDS.warn;
+  const danger = opts.danger ?? RING_THRESHOLDS.danger;
+  if (value == null) return '#bfbfbf';
+  let v = value;
+  if (opts.invertHealth) {
+    const base = opts.invertBase ?? 100;
+    v = Math.max(0, base - value);
+  }
+  if (v > danger) return '#f5222d'; // err
+  if (v > warn)   return '#fa8c16'; // warn
+  if (v > ok)     return '#faad14'; // mid (yellow)
+  return '#52c41a';                 // ok
 }
